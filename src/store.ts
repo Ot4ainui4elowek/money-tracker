@@ -62,13 +62,63 @@ export interface Account {
   target: number
   /** Сколько было на счёте при создании */
   initial: number
-  /** Цвет карточки на обзоре (ключ из CATEGORY_COLORS), без него — нейтральная */
+  /** Цвет счёта (ключ из CATEGORY_COLORS): точка, а по настройке вида — фон и сумма */
   color?: string
-  /** Вид на обзоре: плитка в две колонки (по умолчанию), крупная во всю ширину или скрыт */
-  look?: AccountLook
+  /** Как счёт выглядит на обзоре; нет — плитка по умолчанию */
+  view?: AccountView
 }
 
-export type AccountLook = 'tile' | 'wide' | 'hidden'
+/** Вид счёта на обзоре — каждая часть настраивается отдельно. */
+export interface AccountView {
+  /** Не показывать на обзоре (в итоге учитывается) */
+  hidden?: boolean
+  /** Во всю строку, а не половину */
+  wide?: boolean
+  /** Размер суммы */
+  size?: 'md' | 'lg' | 'xl'
+  /** Фон: нет, обычный или цветом счёта */
+  bg?: 'none' | 'plain' | 'tint'
+  /** Рамка */
+  border?: boolean
+  /** Сумма цветом счёта */
+  colorText?: boolean
+}
+
+/** Вид с подставленными значениями по умолчанию. */
+export function viewOf(a: Account): Required<AccountView> {
+  const v = a.view ?? {}
+  return {
+    hidden: !!v.hidden,
+    wide: !!v.wide,
+    size: v.size ?? 'md',
+    bg: v.bg ?? (a.color ? 'tint' : 'plain'),
+    border: v.border ?? true,
+    colorText: !!v.colorText,
+  }
+}
+
+function parseView(raw: Record<string, unknown>): AccountView | undefined {
+  const v = (raw.view && typeof raw.view === 'object' ? raw.view : {}) as Record<string, unknown>
+  const out: AccountView = {}
+  // прежний формат: look = wide | hidden
+  if (raw.look === 'wide')
+    Object.assign(out, { wide: true, size: 'xl' })
+  if (raw.look === 'hidden')
+    out.hidden = true
+  if (typeof v.hidden === 'boolean')
+    out.hidden = v.hidden
+  if (typeof v.wide === 'boolean')
+    out.wide = v.wide
+  if (v.size === 'md' || v.size === 'lg' || v.size === 'xl')
+    out.size = v.size
+  if (v.bg === 'none' || v.bg === 'plain' || v.bg === 'tint')
+    out.bg = v.bg
+  if (typeof v.border === 'boolean')
+    out.border = v.border
+  if (typeof v.colorText === 'boolean')
+    out.colorText = v.colorText
+  return Object.keys(out).length ? out : undefined
+}
 
 /**
  * Операция.
@@ -206,7 +256,7 @@ export function parseData(raw: unknown): Data {
       target: num(a.target),
       initial: num(a.initial),
       ...(typeof a.color === 'string' && a.color ? { color: a.color } : {}),
-      ...(a.look === 'wide' || a.look === 'hidden' ? { look: a.look } : {}),
+      ...((v => (v ? { view: v } : {}))(parseView(a as unknown as Record<string, unknown>))),
     }))
   const ids = new Set(accounts.map(a => a.id))
 

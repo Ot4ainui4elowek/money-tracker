@@ -1,17 +1,91 @@
-import type { Account, AccountLook, Store } from '../store'
+import type { Account, AccountView, Store } from '../store'
 import type { PageProps } from './shared'
 import { useState } from 'react'
+import { AccountTile } from '../components/AccountTile'
 import { Progress } from '../components/Charts'
 import { IconScale, IconStar } from '../components/Icons'
 import { ColorPicker } from '../components/ColorPicker'
 import { RecountSheet } from '../components/RecountSheet'
 import { Sheet } from '../components/Sheet'
 import { formatRate, money, parseAmount, symbolOf } from '../format'
-import { balance, convert, totalIn, uid } from '../store'
-import { Actions, Button, Card, cardPad, Check, cn, Empty, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Segmented, Suffix } from '../ui'
+import { balance, convert, totalIn, uid, viewOf } from '../store'
+import { Actions, Button, Card, cardPad, Check, cn, Empty, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Segmented, Suffix, Switch } from '../ui'
 import { Totals } from './shared'
 
-interface AccountDraft { id?: string, name: string, currency: string, savings: boolean, target: string, initial: string, isDefault: boolean, color: string, look: AccountLook }
+interface AccountDraft { id?: string, name: string, currency: string, savings: boolean, target: string, initial: string, isDefault: boolean, color: string, view: AccountView }
+
+/** Сохраняем только отличия от вида по умолчанию. */
+function cleanView(v: AccountView, hasColor: boolean): { view?: AccountView } {
+  const out: AccountView = {}
+  if (v.hidden)
+    out.hidden = true
+  if (v.wide)
+    out.wide = true
+  if (v.size && v.size !== 'md')
+    out.size = v.size
+  if (v.bg && v.bg !== (hasColor ? 'tint' : 'plain'))
+    out.bg = v.bg
+  if (v.border === false)
+    out.border = false
+  if (v.colorText && hasColor)
+    out.colorText = true
+  return Object.keys(out).length ? { view: out } : {}
+}
+
+/** Вид на обзоре: живое превью и каждая часть отдельно. */
+function ViewEditor({ store, d, set }: { store: Store, d: AccountDraft, set: (p: Partial<AccountDraft>) => void }) {
+  const { data } = store
+  const v = viewOf({ id: '', name: '', currency: d.currency, savings: d.savings, target: 0, initial: 0, color: d.color || undefined, view: d.view })
+  const setView = (p: AccountView) => set({ view: { ...v, ...p } })
+  const existing = d.id ? data.accounts.find(a => a.id === d.id) : undefined
+  const sample: Account = { ...(existing ?? { id: '_preview', target: 0, initial: 0 }), name: d.name || 'Счёт', currency: d.currency, savings: d.savings, color: d.color || undefined }
+  return (
+    <fieldset className="flex flex-col gap-4 rounded-lg border border-line p-4">
+      <legend className="px-1 text-sm text-muted">Вид на обзоре</legend>
+      <Switch checked={!v.hidden} onChange={on => setView({ hidden: !on })} hint={v.hidden ? 'В итоге всё равно учитывается' : undefined}>Показывать на обзоре</Switch>
+      {!v.hidden && (
+        <>
+          <div className="grid grid-cols-2 gap-2 rounded-md bg-bg p-2" aria-label="Превью">
+            <AccountTile data={data} account={sample} view={data.mainCurrency} preview={v} />
+          </div>
+          <ColorPicker value={d.color} onChange={c => set({ color: c, view: { ...v, bg: c ? (v.bg === 'plain' ? 'tint' : v.bg) : (v.bg === 'tint' ? 'plain' : v.bg) } })} label="Цвет" emptyLabel="Нет" />
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm text-muted">Ширина</span>
+            <Segmented<'half' | 'full'>
+              label="Ширина"
+              size="sm"
+              value={v.wide ? 'full' : 'half'}
+              onChange={w => setView({ wide: w === 'full' })}
+              options={[{ value: 'half', label: 'Половина' }, { value: 'full', label: 'Вся строка' }]}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm text-muted">Размер суммы</span>
+            <Segmented<'md' | 'lg' | 'xl'>
+              label="Размер суммы"
+              size="sm"
+              value={v.size}
+              onChange={size => setView({ size })}
+              options={[{ value: 'md', label: 'Обычный' }, { value: 'lg', label: 'Крупный' }, { value: 'xl', label: 'Огромный' }]}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm text-muted">Фон</span>
+            <Segmented<'none' | 'plain' | 'tint'>
+              label="Фон"
+              size="sm"
+              value={!d.color && v.bg === 'tint' ? 'plain' : v.bg}
+              onChange={bg => setView({ bg })}
+              options={[{ value: 'none', label: 'Без фона' }, { value: 'plain', label: 'Обычный' }, ...(d.color ? [{ value: 'tint' as const, label: 'Цветной' }] : [])]}
+            />
+          </div>
+          <Switch checked={v.border} onChange={border => setView({ border })}>Рамка</Switch>
+          {d.color && <Switch checked={v.colorText} onChange={colorText => setView({ colorText })}>Сумма цветом счёта</Switch>}
+        </>
+      )}
+    </fieldset>
+  )
+}
 
 function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountDraft, onClose: () => void }) {
   const { data } = store
@@ -44,7 +118,7 @@ function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountD
           if (!Number.isFinite(initial))
             return setError('Проверьте начальный остаток')
           const id = d.id ?? uid()
-          store.saveAccount({ id, name, currency: d.currency, savings: d.savings, target: d.savings ? Math.max(0, parseAmount(d.target) || 0) : 0, initial, ...(d.color ? { color: d.color } : {}), ...(d.look !== 'tile' ? { look: d.look } : {}) })
+          store.saveAccount({ id, name, currency: d.currency, savings: d.savings, target: d.savings ? Math.max(0, parseAmount(d.target) || 0) : 0, initial, ...(d.color ? { color: d.color } : {}), ...(cleanView(d.view, !!d.color)) })
           if (d.isDefault && !d.savings)
             store.update(x => ({ ...x, defaultAccountId: id }))
           onClose()
@@ -81,18 +155,7 @@ function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountD
             </Field>
           )}
         </div>
-        <div className="flex flex-col gap-2">
-          <span className="text-sm text-muted">Вид на обзоре</span>
-          <Segmented<AccountLook>
-            label="Вид на обзоре"
-            size="sm"
-            value={d.look}
-            onChange={v => set({ look: v })}
-            options={[{ value: 'tile', label: 'Плитка' }, { value: 'wide', label: 'Крупно' }, { value: 'hidden', label: 'Скрыть' }]}
-          />
-          <Muted>{d.look === 'wide' ? 'Во всю ширину, сумма крупным шрифтом.' : d.look === 'hidden' ? 'На обзоре не показывается, в итоге учитывается.' : 'Небольшая карточка, по две в ряд.'}</Muted>
-        </div>
-        {d.look !== 'hidden' && <ColorPicker value={d.color} onChange={v => set({ color: v })} label="Цвет карточки на обзоре" emptyLabel="Нет" />}
+        <ViewEditor store={store} d={d} set={set} />
         {!d.savings && <Check checked={d.isDefault} onChange={v => set({ isDefault: v })}>Тратить с этого счёта по умолчанию</Check>}
         {error && <ErrorText>{error}</ErrorText>}
         <Actions>
@@ -191,8 +254,8 @@ export default function AccountsPage({ store, view, setView, newTx }: PageProps)
   const free = totalIn(data, view, a => !a.savings)
   const stash = totalIn(data, view, a => a.savings)
 
-  const create = (isSavings: boolean) => setDraft({ name: '', currency: data.mainCurrency, savings: isSavings, target: '', initial: '', isDefault: !isSavings && !regular.length, color: '', look: 'tile' })
-  const edit = (a: Account) => setDraft({ id: a.id, name: a.name, currency: a.currency, savings: a.savings, target: toInput(a.target), initial: toInput(a.initial), isDefault: a.id === data.defaultAccountId, color: a.color ?? '', look: a.look ?? 'tile' })
+  const create = (isSavings: boolean) => setDraft({ name: '', currency: data.mainCurrency, savings: isSavings, target: '', initial: '', isDefault: !isSavings && !regular.length, color: '', view: {} })
+  const edit = (a: Account) => setDraft({ id: a.id, name: a.name, currency: a.currency, savings: a.savings, target: toInput(a.target), initial: toInput(a.initial), isDefault: a.id === data.defaultAccountId, color: a.color ?? '', view: a.view ?? {} })
   const defaultFrom = (cur: string) => (regular.find(a => a.id === data.defaultAccountId) ?? regular.find(a => a.currency === cur) ?? regular[0])?.id
 
   // Нажатие на любое место карточки открывает счёт: кнопка-название растянута на всю карточку, кнопки действий лежат поверх

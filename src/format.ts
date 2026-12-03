@@ -77,7 +77,7 @@ export const CATEGORY_COLORS = [
 
 export const REST_COLOR = 'var(--color-muted)'
 export const colorVar = (key: string) => `var(--color-cat-${key})`
-const isColorKey = (k?: string) => !!k && CATEGORY_COLORS.some(c => c.key === k)
+export const isColorKey = (k?: string) => !!k && CATEGORY_COLORS.some(c => c.key === k)
 
 /** Цвет категории: выбранный пользователем, иначе по месту в списке (соседние не совпадают). */
 export function categoryColor(data: Data, id: string): string {
