@@ -51,6 +51,18 @@
   @keyframes fade { from { opacity: 0; } }
 }
 
+/* Цвета категорий (проверены валидатором палитры для светлой и тёмной темы); задаются через var(), поэтому вне @theme */
+:root {
+  --color-cat-blue: #257de0;
+  --color-cat-orange: #f47230;
+  --color-cat-aqua: #00b894;
+  --color-cat-yellow: #f2a600;
+  --color-cat-magenta: #ee7fac;
+  --color-cat-green: #008a17;
+  --color-cat-violet: #6a4ce2;
+  --color-cat-red: #ec4647;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --color-bg: #111110;
@@ -64,6 +76,14 @@
     --color-saving: #7a9ce8;
     --color-on-color: #111110;
     --color-overlay: rgb(0 0 0 / 0.6);
+    --color-cat-blue: #338ced;
+    --color-cat-orange: #e76624;
+    --color-cat-aqua: #00a888;
+    --color-cat-yellow: #d28e05;
+    --color-cat-magenta: #e24d8b;
+    --color-cat-green: #0aac23;
+    --color-cat-violet: #9887ef;
+    --color-cat-red: #eb6263;
   }
 }
 

@@ -59,21 +59,45 @@ export function parseAmount(s: string): number {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : Number.NaN
 }
 
-/** Цвет категории по её месту в списке: соседние категории не совпадают по цвету. */
+/**
+ * Цвета категорий. Значения — в теме (--color-cat-*, свои для светлой и тёмной),
+ * набор проверен на различимость, в т.ч. при нарушениях цветового зрения.
+ */
+export const CATEGORY_COLORS = [
+  { key: 'blue', label: 'Синий' },
+  { key: 'orange', label: 'Оранжевый' },
+  { key: 'aqua', label: 'Бирюзовый' },
+  { key: 'yellow', label: 'Жёлтый' },
+  { key: 'magenta', label: 'Розовый' },
+  { key: 'green', label: 'Зелёный' },
+  { key: 'violet', label: 'Фиолетовый' },
+  { key: 'red', label: 'Красный' },
+] as const
+
+export const REST_COLOR = 'var(--color-muted)'
+export const colorVar = (key: string) => `var(--color-cat-${key})`
+const isColorKey = (k?: string) => !!k && CATEGORY_COLORS.some(c => c.key === k)
+
+/** Цвет категории: выбранный пользователем, иначе по месту в списке (соседние не совпадают). */
 export function categoryColor(data: Data, id: string): string {
   const c = data.categories.find(x => x.id === id)
   if (!c)
-    return '#8a8a85'
+    return REST_COLOR
+  if (isColorKey(c.color))
+    return colorVar(c.color!)
   return colorFor(id, data.categories.filter(x => x.kind === c.kind).indexOf(c))
 }
 
-/** Устойчивый цвет по строке. */
-// Приглушённые тона одной светлоты: читаются и на светлой, и на тёмной теме
-const PALETTE = ['#4f6bd8', '#d07a2d', '#2f9c8f', '#b5527f', '#b0912a', '#6b8e3d', '#7a5bc7', '#3e8fb8', '#8a6e5a', '#6b7280']
+/** Цвет выбран вручную */
+export const hasOwnColor = (data: Data, id: string) => isColorKey(data.categories.find(x => x.id === id)?.color)
+
+/** Автоматический цвет: по номеру или устойчиво по строке. */
 export function colorFor(name: string, index?: number): string {
-  if (index !== undefined)
-    return PALETTE[index % PALETTE.length]
-  let h = 0
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0
-  return PALETTE[h % PALETTE.length]
+  let i = index
+  if (i === undefined) {
+    let h = 0
+    for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+    i = h
+  }
+  return colorVar(CATEGORY_COLORS[i % CATEGORY_COLORS.length].key)
 }

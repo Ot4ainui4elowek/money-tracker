@@ -56,6 +56,8 @@ export interface Category {
   icon: string
   /** Имя категории в импортированном файле — чтобы повторный импорт после переименования не создавал дубль */
   source?: string
+  /** Цвет из набора CATEGORY_COLORS (format.ts); нет — подбирается автоматически */
+  color?: string
 }
 
 export interface Data {
@@ -152,7 +154,7 @@ export function parseData(raw: unknown): Data {
   if (Array.isArray(r.categories)) {
     categories = (r.categories as Category[])
       .filter(c => c && typeof c.name === 'string' && (c.kind === 'expense' || c.kind === 'income'))
-      .map(c => normalizeCategory({ id: String(c.id || uid()), name: c.name, kind: c.kind, ...(typeof c.icon === 'string' && c.icon ? { icon: c.icon } : {}), ...(typeof c.source === 'string' ? { source: c.source } : {}) }))
+      .map(c => normalizeCategory({ id: String(c.id || uid()), name: c.name, kind: c.kind, ...(typeof c.icon === 'string' && c.icon ? { icon: c.icon } : {}), ...(typeof c.source === 'string' ? { source: c.source } : {}), ...(typeof c.color === 'string' && c.color ? { color: c.color } : {}) }))
   }
   else if (r.categories && typeof r.categories === 'object') {
     const old = r.categories as { expense?: unknown[], income?: unknown[] }

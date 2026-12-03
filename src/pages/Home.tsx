@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Donut, MonthBars } from '../components/Charts'
 import { IconArrowDown, IconArrowUp, IconSavings, IconStar } from '../components/Icons'
 import { TxList } from '../components/TxList'
-import { categoryColor, colorFor, money } from '../format'
+import { categoryColor, colorFor, hasOwnColor, money } from '../format'
 import { balance, byCategory, inStats, convert, monthKey, savedIn, shiftMonth, sortTxs, sumKind, todayISO, totalIn } from '../store'
 import { RecountSheet } from '../components/RecountSheet'
 import { Card, cardPad, cn, Empty, LinkButton, SectionTitle } from '../ui'
@@ -29,9 +29,18 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
     const expense = sumKind(data, monthTxs, 'expense', view)
     // Цвета на кольце не повторяются: совпавший цвет заменяем первым свободным из палитры
     const used = new Set<string>()
-    const cats = byCategory(data, monthTxs, 'expense', view).map((c, i) => {
+    const raw = byCategory(data, monthTxs, 'expense', view)
+    // цвета, выбранные вручную, заняты заранее: автоматические их не повторяют
+    for (const c of raw) {
+      if (hasOwnColor(data, c.key))
+        used.add(categoryColor(data, c.key))
+    }
+    const cats = raw.map((c, i) => {
       let color = categoryColor(data, c.key)
-      for (let k = 0; used.has(color) && k < 12; k++) color = colorFor(c.key, i + k)
+      // выбранный вручную цвет не трогаем, автоматический — заменяем при совпадении
+      if (!hasOwnColor(data, c.key)) {
+        for (let k = 0; used.has(color) && k < 8; k++) color = colorFor(c.key, i + k)
+      }
       used.add(color)
       return { ...c, color }
     })
