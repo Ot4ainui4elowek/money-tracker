@@ -2,7 +2,8 @@ import type { Account, Store } from '../store'
 import type { PageProps } from './shared'
 import { useState } from 'react'
 import { Progress } from '../components/Charts'
-import { IconStar } from '../components/Icons'
+import { IconScale, IconStar } from '../components/Icons'
+import { RecountSheet } from '../components/RecountSheet'
 import { Sheet } from '../components/Sheet'
 import { money, parseAmount, symbolOf } from '../format'
 import { balance, convert, totalIn, uid } from '../store'
@@ -99,6 +100,7 @@ function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountD
 export default function AccountsPage({ store, view, setView, newTx }: PageProps) {
   const { data } = store
   const [draft, setDraft] = useState<AccountDraft | null>(null)
+  const [recount, setRecount] = useState(false)
   const regular = data.accounts.filter(a => !a.savings)
   const savings = data.accounts.filter(a => a.savings)
   const fmt = (n: number) => money(data, n, view)
@@ -120,6 +122,12 @@ export default function AccountsPage({ store, view, setView, newTx }: PageProps)
   return (
     <>
       <Totals data={data} view={view} setView={setView} total={fmt(free + stash)} free={fmt(free)} stash={fmt(stash)} />
+      {data.accounts.length > 0 && (
+        <Button onClick={() => setRecount(true)}>
+          <IconScale />
+          Пересчитать деньги
+        </Button>
+      )}
 
       <section>
         <SectionTitle action={<LinkButton onClick={() => create(false)}>Добавить</LinkButton>}>Счета</SectionTitle>
@@ -182,6 +190,7 @@ export default function AccountsPage({ store, view, setView, newTx }: PageProps)
         </div>
       </section>
 
+      {recount && <RecountSheet store={store} view={view} onClose={() => setRecount(false)} />}
       {draft && <AccountSheet store={store} draft={draft} onClose={() => setDraft(null)} />}
     </>
   )

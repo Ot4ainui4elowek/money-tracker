@@ -1,11 +1,12 @@
 import type { PageProps } from './shared'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Donut, MonthBars } from '../components/Charts'
 import { IconArrowDown, IconArrowUp, IconSavings, IconStar } from '../components/Icons'
 import { TxList } from '../components/TxList'
 import { categoryColor, colorFor, money } from '../format'
 import { balance, byCategory, convert, monthKey, savedIn, shiftMonth, sortTxs, sumKind, totalIn } from '../store'
-import { Card, cardPad, cn, Empty, SectionTitle } from '../ui'
+import { RecountSheet } from '../components/RecountSheet'
+import { Card, cardPad, cn, Empty, LinkButton, SectionTitle } from '../ui'
 import { MonthSwitch, Totals } from './shared'
 
 const statTone = {
@@ -17,6 +18,7 @@ const statTone = {
 export default function HomePage({ store, month, setMonth, view, setView, openTx, newTx }: PageProps) {
   const { data } = store
   const fmt = (n: number, signed = false) => money(data, n, view, signed)
+  const [recount, setRecount] = useState(false)
 
   const monthTxs = useMemo(() => data.txs.filter(t => monthKey(t.date) === month), [data.txs, month])
   const s = useMemo(() => {
@@ -60,7 +62,16 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
 
       {data.accounts.length > 0 && (
         <section>
-          <SectionTitle action={<a href="#/accounts" className="text-sm font-medium underline decoration-line underline-offset-4">Все</a>}>Счета</SectionTitle>
+          <SectionTitle
+            action={(
+              <span className="flex gap-3">
+                <LinkButton onClick={() => setRecount(true)}>Пересчитать</LinkButton>
+                <a href="#/accounts" className="flex h-8 items-center px-1 text-sm font-medium underline decoration-line underline-offset-4">Все</a>
+              </span>
+            )}
+          >
+            Счета
+          </SectionTitle>
           <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:-mx-6 md:px-6">
             {data.accounts.map((a) => {
               const b = balance(data, a.id)
@@ -132,6 +143,8 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
         </SectionTitle>
         <TxList txs={s.recent} data={data} view={view} onOpen={openTx} empty="Добавьте первую операцию кнопкой «+»" />
       </section>
+
+      {recount && <RecountSheet store={store} view={view} onClose={() => setRecount(false)} />}
     </>
   )
 }

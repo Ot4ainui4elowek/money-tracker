@@ -306,9 +306,40 @@ export function useStore() {
     deleteCurrency: (code: string) => update(d => ({ ...d, currencies: d.currencies.filter(c => c.code !== code) })),
     saveCategory: (c: Category) => update(d => ({ ...d, categories: upsert(d.categories, c) })),
     deleteCategory: (id: string) => update(d => ({ ...d, categories: d.categories.filter(c => c.id !== id) })),
+    /** Пересчёт: факт по счетам → разница уходит в расход или доход «Пересчёт» */
+    recount: (actual: Record<string, number>, date: string) => update(d => applyRecount(d, actual, date)),
     replace: (d: Data) => setData(d),
     reset: () => setData(emptyData()),
   }), [data, error, update])
+}
+
+export const RECOUNT_CATEGORY = { expense: 'recount-expense', income: 'recount-income' } as const
+
+/**
+ * Пересчёт денег. actual — сколько на самом деле на каждом счёте (в валюте счёта).
+ * Недостача становится расходом, излишек — доходом в категории «Пересчёт» (категорию можно переименовать).
+ */
+export function applyRecount(d: Data, actual: Record<string, number>, date: string): Data {
+  const txs: Tx[] = []
+  const now = Date.now()
+  for (const a of d.accounts) {
+    const want = actual[a.id]
+    if (want === undefined || !Number.isFinite(want))
+      continue
+    const diff = Math.round((want - balance(d, a.id)) * 100) / 100
+    if (!diff)
+      continue
+    const kind = diff < 0 ? 'expense' : 'income'
+    txs.push({ id: uid(), kind, accountId: a.id, amount: Math.abs(diff), category: RECOUNT_CATEGORY[kind], date, note: 'Пересчёт', createdAt: now + txs.length })
+  }
+  if (!txs.length)
+    return d
+  const categories = [...d.categories]
+  for (const kind of ['expense', 'income'] as const) {
+    if (txs.some(t => t.kind === kind) && !categories.some(c => c.id === RECOUNT_CATEGORY[kind]))
+      categories.push({ id: RECOUNT_CATEGORY[kind], name: 'Пересчёт', kind, icon: 'scale' })
+  }
+  return { ...d, categories, txs: [...d.txs, ...txs] }
 }
 
 /** Заглушка на время загрузки (интерфейс в это время не показывается). */

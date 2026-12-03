@@ -8,7 +8,7 @@ import {
   Compass, CreditCard, Croissant, CupSoda, Dog, Drama, Droplets, Dumbbell, Film, Flame, Flower2, Footprints, Fuel, Gamepad2, Gem,
   Gift, Glasses, GraduationCap, HandCoins, Handshake, Headphones, Heart, HeartHandshake, HeartPulse, Hotel, House, IceCreamCone,
   KeyRound, Landmark, Laptop, Leaf, Lightbulb, Martini, Medal, Monitor, Mountain, Music, Package, PartyPopper, PawPrint, Percent,
-  Phone, PiggyBank, Pill, Pizza, Plane, Plug, Popcorn, Receipt, Repeat, Sandwich, Scissors, Shield, Shirt, ShoppingBag,
+  Phone, PiggyBank, Pill, Pizza, Plane, Plug, Popcorn, Receipt, Repeat, Sandwich, Scale, Scissors, Shield, Shirt, ShoppingBag,
   ShoppingBasket, ShoppingCart, Smartphone, Sofa, Sparkles, Stethoscope, Store, Tag, Tent, Ticket, TrainFront, TramFront,
   TreePalm, TrendingUp, Trophy, Tv, Umbrella, Users, Utensils, Wallet, Wifi, Wine, Wrench, Zap,
 } from 'lucide-react'
@@ -123,6 +123,7 @@ export const ICON_GROUPS: { title: string, icons: IconDef[] }[] = [
     { key: 'landmark', label: 'Банк', Icon: Landmark },
     { key: 'building', label: 'Налоги', Icon: Building2 },
     { key: 'percent', label: 'Проценты', Icon: Percent },
+    { key: 'scale', label: 'Пересчёт', Icon: Scale },
     { key: 'receipt', label: 'Счета', Icon: Receipt },
     { key: 'calendar-clock', label: 'Платежи', Icon: CalendarClock },
     { key: 'dollar', label: 'Валюта', Icon: CircleDollarSign },
@@ -174,7 +175,7 @@ const WORDS: [RegExp, string][] = [
   [/питом|собак|кош[ек]/i, 'paw'], [/зарплат|зп|оклад|salary/i, 'banknote'], [/подработ|фриланс/i, 'hand-coins'],
   [/преми|бонус|кэшбэк|кешбек/i, 'award'], [/перекуп|перепрод/i, 'package'], [/инвест|дивиденд/i, 'trending-up'],
   [/процент|вклад|депозит/i, 'percent'], [/карт/i, 'credit-card'], [/банк/i, 'landmark'], [/налог/i, 'building'],
-  [/остат/i, 'coins'], [/кошел/i, 'wallet'], [/накоп|отлож|копил/i, 'piggy-bank'], [/презик|презерв/i, 'shield'],
+  [/остат/i, 'coins'], [/пересч|сверк|корректир/i, 'scale'], [/кошел/i, 'wallet'], [/накоп|отлож|копил/i, 'piggy-bank'], [/презик|презерв/i, 'shield'],
   [/любим|девушк|жена|муж|софа/i, 'heart'], [/др\.|друг|проч|other/i, 'other'],
 ]
 
