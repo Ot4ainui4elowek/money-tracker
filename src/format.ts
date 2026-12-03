@@ -59,7 +59,15 @@ export function parseAmount(s: string): number {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : Number.NaN
 }
 
-/** Устойчивый цвет категории по её имени. */
+/** Цвет категории по её месту в списке: соседние категории не совпадают по цвету. */
+export function categoryColor(data: Data, id: string): string {
+  const c = data.categories.find(x => x.id === id)
+  if (!c)
+    return '#94a3b8'
+  return colorFor(id, data.categories.filter(x => x.kind === c.kind).indexOf(c))
+}
+
+/** Устойчивый цвет по строке. */
 const PALETTE = ['#6366f1', '#f97316', '#14b8a6', '#ec4899', '#eab308', '#0ea5e9', '#8b5cf6', '#ef4444', '#64748b']
 export function colorFor(name: string, index?: number): string {
   if (index !== undefined)
@@ -67,4 +75,12 @@ export function colorFor(name: string, index?: number): string {
   let h = 0
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0
   return PALETTE[h % PALETTE.length]
+}
+
+/** Значок категории: эмодзи из названия («Еда🍔» → 🍔), иначе первая буква. */
+export function categoryBadge(name: string): string {
+  const emoji = name.match(/\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier})*/u)
+  if (emoji)
+    return emoji[0]
+  return (name.trim().match(/\p{L}|\p{N}/u)?.[0] ?? '•').toUpperCase()
 }

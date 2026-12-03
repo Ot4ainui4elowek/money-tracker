@@ -203,18 +203,18 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
               <fieldset className="field">
                 <legend>Категория</legend>
                 <div className="chips">
-                  {data.categories[kind].map(c => (
+                  {data.categories.filter(c => c.kind === kind).map(c => (
                     <button
-                      key={c}
+                      key={c.id}
                       type="button"
                       className="chip"
-                      aria-pressed={category === c}
+                      aria-pressed={category === c.id}
                       onClick={() => {
-                        setCategory(c)
+                        setCategory(c.id)
                         setError('')
                       }}
                     >
-                      {c}
+                      {c.name}
                     </button>
                   ))}
                 </div>

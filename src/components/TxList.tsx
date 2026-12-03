@@ -1,6 +1,6 @@
 import type { Data, Tx } from '../store'
-import { colorFor, dayTitle, money } from '../format'
-import { accountOf, todayISO, txIn } from '../store'
+import { categoryBadge, categoryColor, dayTitle, money } from '../format'
+import { accountOf, categoryName, todayISO, txIn } from '../store'
 
 export function TxList({ txs, data, view, onOpen, empty }: { txs: Tx[], data: Data, view: string, onOpen: (t: Tx) => void, empty?: string }) {
   if (!txs.length)
@@ -31,14 +31,15 @@ export function TxList({ txs, data, view, onOpen, empty }: { txs: Tx[], data: Da
               const to = accountOf(data, t.toAccountId)
               const cur = from?.currency ?? view
               const isTransfer = t.kind === 'transfer'
+              const cat = isTransfer ? '' : categoryName(data, t.category)
               return (
                 <li key={t.id}>
                   <button type="button" className="tx" onClick={() => onOpen(t)}>
-                    <span className={`tx-dot kind-${t.kind}`} style={t.kind === 'expense' ? { background: colorFor(t.category) } : undefined} aria-hidden="true">
-                      {isTransfer ? '⇄' : t.category.charAt(0).toUpperCase()}
+                    <span className={`tx-dot kind-${t.kind}`} style={t.kind === 'expense' ? { background: categoryColor(data, t.category) } : undefined} aria-hidden="true">
+                      {isTransfer ? '⇄' : categoryBadge(cat)}
                     </span>
                     <span className="tx-main">
-                      <span className="tx-title">{isTransfer ? `${from?.name} → ${to?.name}` : t.category}</span>
+                      <span className="tx-title">{isTransfer ? `${from?.name} → ${to?.name}` : cat}</span>
                       <span className="tx-note">
                         {isTransfer ? t.note : [from?.name, t.note].filter(Boolean).join(' · ')}
                       </span>

@@ -35,7 +35,7 @@ export interface Tx {
   amount: number
   toAccountId?: string
   toAmount?: number
-  /** Категория для expense/income */
+  /** id категории (для expense/income) */
   category: string
   /** YYYY-MM-DD */
   date: string
@@ -43,8 +43,17 @@ export interface Tx {
   createdAt: number
 }
 
+/** Категория хранится отдельно: переименование меняет все операции сразу. */
+export interface Category {
+  id: string
+  name: string
+  kind: 'expense' | 'income'
+  /** Имя категории в импортированном файле — чтобы повторный импорт после переименования не создавал дубль */
+  source?: string
+}
+
 export interface Data {
-  version: 2
+  version: 3
   currencies: Currency[]
   accounts: Account[]
   /** Основная валюта: в ней итоги и графики */
@@ -52,14 +61,18 @@ export interface Data {
   /** Счёт, который подставляется в новую операцию */
   defaultAccountId: string
   txs: Tx[]
-  categories: { expense: string[], income: string[] }
+  categories: Category[]
 }
 
 const KEY = 'money-tracker:v2'
 
-export const DEFAULT_CATEGORIES = {
+const DEFAULT_CATEGORY_NAMES = {
   expense: ['Продукты', 'Кафе', 'Транспорт', 'Жильё', 'Связь', 'Здоровье', 'Одежда', 'Развлечения', 'Подарки', 'Другое'],
   income: ['Зарплата', 'Подработка', 'Подарок', 'Кэшбэк', 'Другое'],
+}
+
+function defaultCategories(): Category[] {
+  return (['expense', 'income'] as const).flatMap(kind => DEFAULT_CATEGORY_NAMES[kind].map(name => ({ id: uid(), name, kind })))
 }
 
 /** Основные мировые валюты. Курсы примерные — их правит пользователь в настройках. */
@@ -86,13 +99,13 @@ export function uid(): string {
 function emptyData(): Data {
   const main = { id: uid(), name: 'Доллары', currency: 'USD', savings: false, target: 0, initial: 0 }
   return {
-    version: 2,
+    version: 3,
     currencies: structuredClone(DEFAULT_CURRENCIES),
     accounts: [main, { id: uid(), name: 'Подушка безопасности', currency: 'USD', savings: true, target: 0, initial: 0 }],
     mainCurrency: 'USD',
     defaultAccountId: main.id,
     txs: [],
-    categories: structuredClone(DEFAULT_CATEGORIES),
+    categories: defaultCategories(),
   }
 }
 
@@ -103,7 +116,9 @@ export function parseData(raw: unknown): Data {
   if (!raw || typeof raw !== 'object')
     throw new Error('Файл не похож на данные приложения')
   const r = raw as Partial<Data>
-  if (r.version !== 2 || !Array.isArray(r.txs) || !Array.isArray(r.accounts) || !Array.isArray(r.currencies))
+  if ((r.version as number) !== 2 && r.version !== 3)
+    throw new Error('Неизвестный формат файла')
+  if (!Array.isArray(r.txs) || !Array.isArray(r.accounts) || !Array.isArray(r.currencies))
     throw new Error('Неизвестный формат файла')
 
   const currencies = r.currencies
@@ -118,25 +133,55 @@ export function parseData(raw: unknown): Data {
     .map(a => ({ id: String(a.id || uid()), name: a.name, currency: a.currency, savings: !!a.savings, target: num(a.target), initial: num(a.initial) }))
   const ids = new Set(accounts.map(a => a.id))
 
+  // Категории: v3 — список с id; v2 — имена по видам, в операциях хранились имена
+  let categories: Category[] = []
+  const byName = new Map<string, string>()
+  if (Array.isArray(r.categories)) {
+    categories = (r.categories as Category[])
+      .filter(c => c && typeof c.name === 'string' && (c.kind === 'expense' || c.kind === 'income'))
+      .map(c => ({ id: String(c.id || uid()), name: c.name, kind: c.kind, ...(typeof c.source === 'string' ? { source: c.source } : {}) }))
+  }
+  else if (r.categories && typeof r.categories === 'object') {
+    const old = r.categories as { expense?: unknown[], income?: unknown[] }
+    for (const kind of ['expense', 'income'] as const) {
+      for (const name of old[kind] ?? []) {
+        const c = { id: uid(), name: String(name), kind }
+        categories.push(c)
+        byName.set(`${kind}|${c.name}`, c.id)
+      }
+    }
+  }
+  if (!categories.length)
+    categories = defaultCategories()
+
   const kinds: Kind[] = ['expense', 'income', 'transfer']
   const txs = r.txs
     .filter(t => t && kinds.includes(t.kind) && ids.has(t.accountId) && Number.isFinite(t.amount)
       && typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date)
       && (t.kind !== 'transfer' || (ids.has(t.toAccountId ?? '') && Number.isFinite(t.toAmount))))
-    .map(t => ({ ...t, id: String(t.id || uid()), category: String(t.category ?? ''), note: String(t.note ?? ''), createdAt: num(t.createdAt, Date.now()) }))
+    .map((t) => {
+      let category = String(t.category ?? '')
+      if (t.kind !== 'transfer' && byName.size) {
+        // v2: имя → id, неизвестное имя — новая категория
+        const key = `${t.kind}|${category}`
+        if (!byName.has(key)) {
+          const c = { id: uid(), name: category || 'Другое', kind: t.kind as 'expense' | 'income' }
+          categories.push(c)
+          byName.set(key, c.id)
+        }
+        category = byName.get(key)!
+      }
+      return { ...t, category, id: String(t.id || uid()), note: String(t.note ?? ''), createdAt: num(t.createdAt, Date.now()) }
+    })
 
-  const cats = r.categories
   return {
-    version: 2,
+    version: 3,
     currencies,
     accounts,
     mainCurrency: codes.has(r.mainCurrency ?? '') ? r.mainCurrency! : 'USD',
     defaultAccountId: ids.has(r.defaultAccountId ?? '') ? r.defaultAccountId! : accounts.find(a => !a.savings)?.id ?? '',
     txs,
-    categories: {
-      expense: Array.isArray(cats?.expense) && cats.expense.length ? cats.expense.map(String) : [...DEFAULT_CATEGORIES.expense],
-      income: Array.isArray(cats?.income) && cats.income.length ? cats.income.map(String) : [...DEFAULT_CATEGORIES.income],
-    },
+    categories,
   }
 }
 
@@ -213,6 +258,8 @@ export function useStore() {
       }
     }),
     deleteCurrency: (code: string) => update(d => ({ ...d, currencies: d.currencies.filter(c => c.code !== code) })),
+    saveCategory: (c: Category) => update(d => ({ ...d, categories: upsert(d.categories, c) })),
+    deleteCategory: (id: string) => update(d => ({ ...d, categories: d.categories.filter(c => c.id !== id) })),
     replace: setData,
     reset: () => setData(emptyData()),
   }
@@ -279,13 +326,17 @@ export function savedIn(data: Data, txs: Tx[], to: string): number {
   return s
 }
 
-export function byCategory(data: Data, txs: Tx[], kind: 'income' | 'expense', to: string): { name: string, value: number }[] {
+export function categoryName(data: Data, id: string): string {
+  return data.categories.find(c => c.id === id)?.name ?? 'Без категории'
+}
+
+export function byCategory(data: Data, txs: Tx[], kind: 'income' | 'expense', to: string): { key: string, name: string, value: number }[] {
   const map = new Map<string, number>()
   for (const t of txs) {
     if (t.kind === kind)
       map.set(t.category, (map.get(t.category) ?? 0) + txIn(data, t, to))
   }
-  return [...map].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
+  return [...map].map(([key, value]) => ({ key, name: categoryName(data, key), value, color: '' })).sort((a, b) => b.value - a.value)
 }
 
 // ---------- Даты ----------

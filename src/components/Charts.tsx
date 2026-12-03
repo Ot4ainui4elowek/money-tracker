@@ -1,13 +1,13 @@
-import { colorFor, monthShort, moneyShort } from '../format'
+import { monthShort, moneyShort } from '../format'
 
 /** Кольцо расходов по категориям. Строится из настоящих сумм. */
-export function Donut({ items, fmt, total }: { items: { name: string, value: number }[], fmt: (n: number) => string, total: number }) {
+export function Donut({ items, fmt, total }: { items: { key: string, name: string, value: number, color: string }[], fmt: (n: number) => string, total: number }) {
   const r = 52
   const c = 2 * Math.PI * r
   // Больше 6 категорий — хвост сворачиваем в «Остальное»
   const top = items.slice(0, 6)
   const rest = items.slice(6).reduce((s, i) => s + i.value, 0)
-  const parts = rest > 0 ? [...top, { name: 'Остальное', value: rest }] : top
+  const parts = rest > 0 ? [...top, { key: 'rest', name: 'Остальное', value: rest, color: '#94a3b8' }] : top
   let offset = 0
 
   return (
@@ -19,12 +19,12 @@ export function Donut({ items, fmt, total }: { items: { name: string, value: num
             const len = (p.value / total) * c
             const el = (
               <circle
-                key={p.name}
+                key={p.key}
                 cx="60"
                 cy="60"
                 r={r}
                 className="donut-seg"
-                stroke={p.name === 'Остальное' ? '#94a3b8' : colorFor(p.name)}
+                stroke={p.color}
                 strokeDasharray={`${Math.max(len - 1.5, 0.5)} ${c}`}
                 strokeDashoffset={-offset}
               />
@@ -40,8 +40,8 @@ export function Donut({ items, fmt, total }: { items: { name: string, value: num
       </figure>
       <ul className="legend">
         {parts.map(p => (
-          <li key={p.name}>
-            <span className="legend-dot" style={{ background: p.name === 'Остальное' ? '#94a3b8' : colorFor(p.name) }} aria-hidden="true" />
+          <li key={p.key}>
+            <span className="legend-dot" style={{ background: p.color }} aria-hidden="true" />
             <span className="legend-name">{p.name}</span>
             <span className="legend-val">{fmt(p.value)}</span>
             <span className="legend-pct muted">{Math.round((p.value / total) * 100)}%</span>

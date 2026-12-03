@@ -2,13 +2,15 @@ import type { ChangeEvent } from 'react'
 import type { TxPreset } from './components/TxSheet'
 import type { Account, Currency, Data, Kind, Store, Tx } from './store'
 import { useMemo, useRef, useState } from 'react'
+import { CategoryEditor } from './components/Categories'
 import { Donut, MonthBars, Progress } from './components/Charts'
 import { IconArrowDown, IconArrowUp, IconChevronLeft, IconChevronRight, IconDownload, IconPhone, IconShare, IconTrash, IconUpload } from './components/Icons'
+import { ImportSheet } from './components/ImportSheet'
 import { Sheet } from './components/Sheet'
 import { TxList } from './components/TxList'
-import { formatRate, money, monthTitle, parseAmount, symbolOf } from './format'
+import { categoryColor, formatRate, money, monthTitle, parseAmount, symbolOf } from './format'
 import { useInstall } from './hooks'
-import { accountOf, balance, byCategory, convert, monthKey, parseData, savedIn, shiftMonth, sortTxs, sumKind, todayISO, totalIn, uid } from './store'
+import { accountOf, balance, byCategory, categoryName, convert, monthKey, parseData, savedIn, shiftMonth, sortTxs, sumKind, todayISO, totalIn, uid } from './store'
 
 export interface PageProps {
   store: Store
@@ -80,7 +82,7 @@ export function HomePage({ store, month, setMonth, view, setView, openTx, newTx 
   const saved = savedIn(data, monthTxs, view)
   const free = totalIn(data, view, a => !a.savings)
   const stash = totalIn(data, view, a => a.savings)
-  const cats = byCategory(data, monthTxs, 'expense', view)
+  const cats = byCategory(data, monthTxs, 'expense', view).map(c => ({ ...c, color: categoryColor(data, c.key) }))
   const recent = sortTxs(monthTxs).slice(0, 6)
   const multi = new Set(data.accounts.map(a => a.currency)).size > 1
 
@@ -211,7 +213,7 @@ export function HistoryPage({ store, month, setMonth, view, openTx }: PageProps)
     if (!q)
       return true
     const names = [accountOf(data, t.accountId)?.name, accountOf(data, t.toAccountId)?.name].join(' ')
-    return `${t.category} ${names} ${t.note} ${t.amount}`.toLowerCase().includes(q)
+    return `${t.kind === 'transfer' ? '' : categoryName(data, t.category)} ${names} ${t.note} ${t.amount}`.toLowerCase().includes(q)
   })), [data, month, filter, acc, q])
 
   return (
@@ -541,55 +543,13 @@ function CurrencySheet({ store, draft, onClose }: { store: Store, draft: Currenc
   )
 }
 
-function CategoryEditor({ store, kind, title }: { store: Store, kind: 'expense' | 'income', title: string }) {
-  const [value, setValue] = useState('')
-  const list = store.data.categories[kind]
-  const add = () => {
-    const v = value.trim()
-    if (!v || list.includes(v))
-      return
-    store.update(d => ({ ...d, categories: { ...d.categories, [kind]: [...d.categories[kind], v] } }))
-    setValue('')
-  }
-  return (
-    <section className="card pad">
-      <h2 className="section-title">{title}</h2>
-      <div className="chips">
-        {list.map(c => (
-          <span key={c} className="chip chip-static">
-            {c}
-            <button
-              type="button"
-              className="chip-x"
-              aria-label={`Удалить категорию ${c}`}
-              disabled={list.length <= 1}
-              onClick={() => store.update(d => ({ ...d, categories: { ...d.categories, [kind]: d.categories[kind].filter(x => x !== c) } }))}
-            >
-              ×
-            </button>
-          </span>
-        ))}
-      </div>
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          add()
-        }}
-      >
-        <input className="input" value={value} onChange={e => setValue(e.target.value)} placeholder="Новая категория" maxLength={30} aria-label={`Новая категория: ${title}`} />
-        <button type="submit" className="btn btn-ghost">Добавить</button>
-      </form>
-    </section>
-  )
-}
-
 export function SettingsPage({ store, setView }: PageProps) {
   const { data } = store
   const install = useInstall()
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
   const [cur, setCur] = useState<CurrencyDraft | null>(null)
+  const [importing, setImporting] = useState(false)
 
   const exportData = async () => {
     const json = JSON.stringify(data, null, 2)
@@ -703,6 +663,15 @@ export function SettingsPage({ store, setView }: PageProps) {
         </ul>
       </section>
 
+      <section className="card pad install">
+        <span className="install-icon"><IconUpload /></span>
+        <div>
+          <h2 className="section-title">Импорт из «Умного счёта»</h2>
+          <p className="muted small">Перенесите историю из таблицы Excel: счета, категории, переводы.</p>
+          <button type="button" className="btn btn-ghost" onClick={() => setImporting(true)}>Загрузить таблицу .xlsx</button>
+        </div>
+      </section>
+
       <CategoryEditor store={store} kind="expense" title="Категории расходов" />
       <CategoryEditor store={store} kind="income" title="Категории доходов" />
 
@@ -740,6 +709,7 @@ export function SettingsPage({ store, setView }: PageProps) {
         </button>
       </section>
 
+      {importing && <ImportSheet store={store} onClose={() => setImporting(false)} />}
       {cur && <CurrencySheet store={store} draft={cur} onClose={() => setCur(null)} />}
     </>
   )
