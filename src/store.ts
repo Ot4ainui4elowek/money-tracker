@@ -23,7 +23,13 @@ export interface Account {
   target: number
   /** Сколько было на счёте при создании */
   initial: number
+  /** Цвет карточки на обзоре (ключ из CATEGORY_COLORS), без него — нейтральная */
+  color?: string
+  /** Вид на обзоре: плитка в две колонки (по умолчанию), крупная во всю ширину или скрыт */
+  look?: AccountLook
 }
+
+export type AccountLook = 'tile' | 'wide' | 'hidden'
 
 /**
  * Операция.
@@ -145,7 +151,16 @@ export function parseData(raw: unknown): Data {
 
   const accounts = r.accounts
     .filter(a => a && typeof a.name === 'string' && codes.has(a.currency))
-    .map(a => ({ id: String(a.id || uid()), name: a.name, currency: a.currency, savings: !!a.savings, target: num(a.target), initial: num(a.initial) }))
+    .map(a => ({
+      id: String(a.id || uid()),
+      name: a.name,
+      currency: a.currency,
+      savings: !!a.savings,
+      target: num(a.target),
+      initial: num(a.initial),
+      ...(typeof a.color === 'string' && a.color ? { color: a.color } : {}),
+      ...(a.look === 'wide' || a.look === 'hidden' ? { look: a.look } : {}),
+    }))
   const ids = new Set(accounts.map(a => a.id))
 
   // Категории: v3 — список с id; v2 — имена по видам, в операциях хранились имена

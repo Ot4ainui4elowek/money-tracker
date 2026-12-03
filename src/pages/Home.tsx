@@ -1,8 +1,9 @@
+import type { CSSProperties } from 'react'
 import type { PageProps } from './shared'
 import { useMemo, useState } from 'react'
 import { Donut } from '../components/Charts'
 import { IconArrowDown, IconArrowUp, IconSavings, IconStar } from '../components/Icons'
-import { categoryColor, colorFor, hasOwnColor, money } from '../format'
+import { categoryColor, colorFor, colorVar, hasOwnColor, money } from '../format'
 import { balance, byCategory, inStats, convert, monthKey, savedIn, shiftMonth, sumKind, todayISO, totalIn } from '../store'
 import { RecountSheet } from '../components/RecountSheet'
 import { Card, cardPad, cn, Empty, LinkButton, SectionTitle } from '../ui'
@@ -96,22 +97,30 @@ export default function HomePage({ store, month, setMonth, view, setView, newTx 
             </span>
           </SectionTitle>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-            {data.accounts.map((a) => {
+            {data.accounts.filter(a => a.look !== 'hidden').map((a) => {
               const b = balance(data, a.id)
+              const wide = a.look === 'wide'
+              const color = a.color ? colorVar(a.color) : ''
               return (
                 <button
                   key={a.id}
                   type="button"
                   onClick={() => newTx({ kind: 'expense', accountId: a.savings ? undefined : a.id })}
-                  className="flex min-w-0 flex-col items-start gap-0.5 rounded-lg border border-line bg-surface p-3.5 text-left transition active:scale-98"
+                  style={color ? { '--c': color } as CSSProperties : undefined}
+                  className={cn(
+                    'flex min-w-0 flex-col items-start gap-0.5 rounded-lg border text-left transition active:scale-98',
+                    color ? 'border-(--c)/30 bg-(--c)/10' : 'border-line bg-surface',
+                    wide ? 'col-span-full gap-1 p-4' : 'p-3.5',
+                  )}
                 >
-                  <span className="flex max-w-full items-center gap-1.5 truncate text-sm font-medium">
+                  <span className={cn('flex max-w-full items-center gap-1.5 font-medium', wide ? 'text-base' : 'text-sm')}>
+                    {color && <span className="size-2.5 shrink-0 rounded-full bg-(--c)" aria-hidden="true" />}
                     {a.savings && <IconSavings />}
                     <span className="truncate">{a.name}</span>
                     {a.id === data.defaultAccountId && <IconStar />}
                   </span>
-                  <strong className={cn('text-lg font-semibold tabular-nums', b < 0 ? 'text-expense' : a.savings && 'text-saving')}>{money(data, b, a.currency)}</strong>
-                  {a.currency !== view && <span className="text-xs text-muted tabular-nums">≈ {fmt(convert(data, b, a.currency, view))}</span>}
+                  <strong className={cn('font-semibold tracking-tight tabular-nums', wide ? 'text-3xl' : 'text-lg', b < 0 ? 'text-expense' : a.savings && !color && 'text-saving')}>{money(data, b, a.currency)}</strong>
+                  {a.currency !== view && <span className={cn('text-muted tabular-nums', wide ? 'text-sm' : 'text-xs')}>≈ {fmt(convert(data, b, a.currency, view))}</span>}
                 </button>
               )
             })}

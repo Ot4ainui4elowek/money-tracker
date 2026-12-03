@@ -1,11 +1,12 @@
 import type { CSSProperties } from 'react'
 import type { Category, Store } from '../store'
 import { useState } from 'react'
-import { CATEGORY_COLORS, colorFor, colorVar } from '../format'
+import { colorFor, colorVar } from '../format'
 import { guessIcon, ICON_GROUPS } from '../icons'
 import { uid } from '../store'
-import { Actions, Button, Card, cardPad, Chip, Chips, cn, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle } from '../ui'
+import { Actions, Button, Card, cardPad, Chip, Chips, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle } from '../ui'
 import { CategoryIcon } from './CategoryIcon'
+import { ColorPicker } from './ColorPicker'
 import { Sheet } from './Sheet'
 
 /** Создание и правка категории: название + иконка из набора. */
@@ -60,33 +61,7 @@ export function CategorySheet({ store, cat, onClose, onSaved }: { store: Store, 
           />
         </Field>
 
-        <fieldset className="flex min-w-0 flex-col">
-          <legend className="mb-2 text-sm text-muted">Цвет</legend>
-          <div role="radiogroup" aria-label="Цвет категории" className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!colorKey}
-              onClick={() => setColorKey('')}
-              className="h-10 rounded-full border border-line px-3.5 text-sm transition-colors aria-checked:border-fg aria-checked:bg-fg aria-checked:text-bg"
-            >
-              Авто
-            </button>
-            {CATEGORY_COLORS.map(c => (
-              <button
-                key={c.key}
-                type="button"
-                role="radio"
-                aria-checked={colorKey === c.key}
-                aria-label={c.label}
-                title={c.label}
-                onClick={() => setColorKey(c.key)}
-                style={{ '--c': colorVar(c.key) } as CSSProperties}
-                className={cn('grid size-10 place-items-center rounded-full bg-(--c) ring-offset-2 ring-offset-surface transition aria-checked:ring-2 aria-checked:ring-fg')}
-              />
-            ))}
-          </div>
-        </fieldset>
+        <ColorPicker value={colorKey} onChange={setColorKey} label="Цвет категории" />
 
         <fieldset className="flex min-w-0 flex-col">
           <legend className="mb-2 text-sm text-muted">Иконка</legend>

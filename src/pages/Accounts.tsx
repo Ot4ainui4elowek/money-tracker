@@ -1,8 +1,9 @@
-import type { Account, Store } from '../store'
+import type { Account, AccountLook, Store } from '../store'
 import type { PageProps } from './shared'
 import { useState } from 'react'
 import { Progress } from '../components/Charts'
 import { IconScale, IconStar } from '../components/Icons'
+import { ColorPicker } from '../components/ColorPicker'
 import { RecountSheet } from '../components/RecountSheet'
 import { Sheet } from '../components/Sheet'
 import { money, parseAmount, symbolOf } from '../format'
@@ -10,7 +11,7 @@ import { balance, convert, totalIn, uid } from '../store'
 import { Actions, Button, Card, cardPad, Check, cn, Empty, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Segmented, Suffix } from '../ui'
 import { Totals } from './shared'
 
-interface AccountDraft { id?: string, name: string, currency: string, savings: boolean, target: string, initial: string, isDefault: boolean }
+interface AccountDraft { id?: string, name: string, currency: string, savings: boolean, target: string, initial: string, isDefault: boolean, color: string, look: AccountLook }
 
 function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountDraft, onClose: () => void }) {
   const { data } = store
@@ -43,7 +44,7 @@ function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountD
           if (!Number.isFinite(initial))
             return setError('Проверьте начальный остаток')
           const id = d.id ?? uid()
-          store.saveAccount({ id, name, currency: d.currency, savings: d.savings, target: d.savings ? Math.max(0, parseAmount(d.target) || 0) : 0, initial })
+          store.saveAccount({ id, name, currency: d.currency, savings: d.savings, target: d.savings ? Math.max(0, parseAmount(d.target) || 0) : 0, initial, ...(d.color ? { color: d.color } : {}), ...(d.look !== 'tile' ? { look: d.look } : {}) })
           if (d.isDefault && !d.savings)
             store.update(x => ({ ...x, defaultAccountId: id }))
           onClose()
@@ -80,6 +81,18 @@ function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountD
             </Field>
           )}
         </div>
+        <div className="flex flex-col gap-2">
+          <span className="text-sm text-muted">Вид на обзоре</span>
+          <Segmented<AccountLook>
+            label="Вид на обзоре"
+            size="sm"
+            value={d.look}
+            onChange={v => set({ look: v })}
+            options={[{ value: 'tile', label: 'Плитка' }, { value: 'wide', label: 'Крупно' }, { value: 'hidden', label: 'Скрыть' }]}
+          />
+          <Muted>{d.look === 'wide' ? 'Во всю ширину, сумма крупным шрифтом.' : d.look === 'hidden' ? 'На обзоре не показывается, в итоге учитывается.' : 'Небольшая карточка, по две в ряд.'}</Muted>
+        </div>
+        {d.look !== 'hidden' && <ColorPicker value={d.color} onChange={v => set({ color: v })} label="Цвет карточки на обзоре" emptyLabel="Нет" />}
         {!d.savings && <Check checked={d.isDefault} onChange={v => set({ isDefault: v })}>Тратить с этого счёта по умолчанию</Check>}
         {error && <ErrorText>{error}</ErrorText>}
         <Actions>
@@ -163,8 +176,8 @@ export default function AccountsPage({ store, view, setView, newTx }: PageProps)
   const free = totalIn(data, view, a => !a.savings)
   const stash = totalIn(data, view, a => a.savings)
 
-  const create = (isSavings: boolean) => setDraft({ name: '', currency: data.mainCurrency, savings: isSavings, target: '', initial: '', isDefault: !isSavings && !regular.length })
-  const edit = (a: Account) => setDraft({ id: a.id, name: a.name, currency: a.currency, savings: a.savings, target: toInput(a.target), initial: toInput(a.initial), isDefault: a.id === data.defaultAccountId })
+  const create = (isSavings: boolean) => setDraft({ name: '', currency: data.mainCurrency, savings: isSavings, target: '', initial: '', isDefault: !isSavings && !regular.length, color: '', look: 'tile' })
+  const edit = (a: Account) => setDraft({ id: a.id, name: a.name, currency: a.currency, savings: a.savings, target: toInput(a.target), initial: toInput(a.initial), isDefault: a.id === data.defaultAccountId, color: a.color ?? '', look: a.look ?? 'tile' })
   const defaultFrom = (cur: string) => (regular.find(a => a.id === data.defaultAccountId) ?? regular.find(a => a.currency === cur) ?? regular[0])?.id
 
   // Нажатие на любое место карточки открывает счёт: кнопка-название растянута на всю карточку, кнопки действий лежат поверх

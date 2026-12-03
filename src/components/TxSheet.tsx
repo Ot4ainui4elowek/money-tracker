@@ -187,7 +187,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
           ]}
         />
 
-        <label className="flex items-baseline justify-center gap-2 py-1">
+        <label className="flex min-w-0 cursor-text items-baseline gap-2 rounded-lg bg-surface-2 px-4 py-3">
           <span className="sr-only">Сумма</span>
           <input
             autoFocus
@@ -200,9 +200,10 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
               setAmount(onlyAmount(e.target.value))
               setError('')
             }}
-            className="w-full max-w-60 bg-transparent text-right text-3xl font-semibold tabular-nums placeholder:text-line focus:outline-none"
+            size={Math.max(1, (amount || '0').length)}
+            className="field-sizing-content max-w-full min-w-0 bg-transparent text-3xl font-semibold tracking-tight tabular-nums placeholder:text-muted focus:outline-none"
           />
-          <span className="text-2xl font-medium text-muted">{from ? symbolOf(data, from.currency) : ''}</span>
+          <span className="shrink-0 text-2xl font-medium text-muted">{from ? symbolOf(data, from.currency) : ''}</span>
         </label>
 
         <AccountChips

@@ -108,8 +108,10 @@
   /* 16px в полях: iOS не увеличивает страницу при фокусе */
   input, select { @apply text-base; }
   /* iOS: поле даты не должно быть шире контейнера */
-  input[type="date"] { @apply block min-w-0 appearance-none; }
-  input[type="date"]::-webkit-date-and-time-value { @apply text-left; }
+  /* iOS Safari рисует дату прижатой к верху поля: центрируем по вертикали и обнуляем отступы значения */
+  input[type="date"] { @apply flex min-w-0 appearance-none items-center leading-11; }
+  input[type="date"]::-webkit-date-and-time-value { @apply m-0 text-left; }
+  input[type="date"]::-webkit-datetime-edit { @apply p-0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
