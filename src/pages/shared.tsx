@@ -14,6 +14,8 @@ export interface PageProps {
   setView: (code: string) => void
   openTx: (t: Tx) => void
   newTx: (preset: TxPreset) => void
+  /** Вложенная страница раздела (#/settings/<sub>) */
+  sub: string
 }
 
 export function MonthSwitch({ month, setMonth }: { month: string, setMonth: (m: string) => void }) {

@@ -3,16 +3,22 @@ import { useEffect, useState } from 'react'
 export type Route = 'home' | 'history' | 'accounts' | 'settings'
 const ROUTES: Route[] = ['home', 'history', 'accounts', 'settings']
 
-function readHash(): Route {
-  const h = location.hash.replace(/^#\/?/, '') as Route
-  return ROUTES.includes(h) ? h : 'home'
+function readHash(): [Route, string] {
+  const [head = '', sub = ''] = location.hash.replace(/^#\/?/, '').split('/')
+  return ROUTES.includes(head as Route) ? [head as Route, sub] : ['home', '']
 }
 
-/** Маршрутизация по #hash — работает на GitHub Pages без настройки сервера. */
-export function useRoute(): [Route, (r: Route) => void] {
-  const [route, setRoute] = useState<Route>(readHash)
+/**
+ * Маршрутизация по #hash — работает на GitHub Pages без настройки сервера.
+ * Вложенная страница — второй сегмент: #/settings/currencies.
+ */
+export function useRoute(): [Route, (r: Route) => void, string] {
+  const [[route, sub], setRoute] = useState(readHash)
   useEffect(() => {
-    const on = () => setRoute(readHash())
+    const on = () => {
+      setRoute(readHash())
+      window.scrollTo({ top: 0 })
+    }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
@@ -20,7 +26,7 @@ export function useRoute(): [Route, (r: Route) => void] {
     location.hash = r === 'home' ? '/' : `/${r}`
     window.scrollTo({ top: 0 })
   }
-  return [route, go]
+  return [route, go, sub]
 }
 
 interface BeforeInstallPromptEvent extends Event {

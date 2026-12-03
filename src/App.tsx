@@ -4,9 +4,10 @@ import type { Route } from './hooks'
 import type { PageProps } from './pages/shared'
 import type { Tx } from './store'
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
-import { IconHome, IconJar, IconList, IconPlus, IconSettings } from './components/Icons'
+import { IconChevronLeft, IconHome, IconJar, IconList, IconPlus, IconSettings } from './components/Icons'
 import { useOnline, useRoute } from './hooks'
 import HomePage from './pages/Home'
+import { isSettingsPage, SETTINGS_PAGES } from './pages/settingsPages'
 import { monthKey, todayISO, useStore } from './store'
 import { cn } from './ui'
 
@@ -40,7 +41,7 @@ function Fab({ onClick, className }: { onClick: () => void, className?: string }
 
 export function App() {
   const store = useStore()
-  const [route, go] = useRoute()
+  const [route, go, sub] = useRoute()
   const [month, setMonth] = useState(() => monthKey(todayISO()))
   const [sheet, setSheet] = useState<SheetState>(null)
   const online = useOnline()
@@ -50,9 +51,10 @@ export function App() {
 
   const openTx = useCallback((tx: Tx) => setSheet({ tx }), [])
   const newTx = useCallback((opts: TxPreset) => setSheet(opts), [])
-  const props: PageProps = useMemo(() => ({ store, month, setMonth, view, setView, openTx, newTx }), [store, month, view, openTx, newTx])
+  const props: PageProps = useMemo(() => ({ store, month, setMonth, view, setView, openTx, newTx, sub }), [store, month, view, openTx, newTx, sub])
 
   const Page = pages[route]
+  const subTitle = route === 'settings' && isSettingsPage(sub) ? SETTINGS_PAGES[sub] : ''
   const link = (n: typeof NAV[number], cls: string) => (
     <a
       key={n.id}
@@ -83,11 +85,19 @@ export function App() {
 
       <div className="pt-safe mx-auto flex w-full max-w-4xl flex-col px-4 md:px-6">
         <header className="flex min-h-16 items-center justify-between gap-3 py-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{TITLES[route]}</h1>
+          <div className="flex min-w-0 flex-col items-start">
+            {subTitle && (
+              <a href="#/settings" className="-ml-2 flex h-8 items-center gap-0.5 pr-2 text-sm text-muted transition-colors hover:text-fg">
+                <IconChevronLeft />
+                Настройки
+              </a>
+            )}
+            <h1 className="text-2xl font-semibold tracking-tight">{subTitle || TITLES[route]}</h1>
+          </div>
           {!online && <span role="status" className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted">Без сети — всё работает</span>}
         </header>
 
-        <main key={route} className="flex animate-enter flex-col gap-6 pb-32 lg:pb-12">
+        <main key={`${route}/${sub}`} className="flex animate-enter flex-col gap-6 pb-32 lg:pb-12">
           {store.loading
             ? <div className="h-40 animate-pulse rounded-lg bg-surface-2" aria-label="Загрузка" />
             : (

@@ -3,11 +3,12 @@ import type { Currency, Store } from '../store'
 import type { PageProps } from './shared'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { CategoryEditor } from '../components/Categories'
-import { IconDownload, IconPhone, IconShare, IconTrash, IconUpload } from '../components/Icons'
+import { IconArrowDown, IconArrowUp, IconChevronRight, IconCoins, IconDatabase, IconDownload, IconPhone, IconShare, IconSheet, IconTrash, IconUpload } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { formatRate } from '../format'
 import { useInstall } from '../hooks'
 import { parseData, todayISO } from '../store'
+import { isSettingsPage, SETTINGS_PAGES } from './settingsPages'
 import { Actions, Button, Card, cardPad, cn, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Suffix } from '../ui'
 
 // Разбор xlsx нужен редко — грузим отдельным куском
@@ -96,26 +97,115 @@ function CurrencySheet({ store, draft, onClose }: { store: Store, draft: Currenc
   )
 }
 
-/** Карточка с иконкой слева: установка, импорт. */
-function IconCard({ icon, title, children }: { icon: ReactNode, title: string, children: ReactNode }) {
+const rowCls = 'flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition-colors active:bg-surface-2 hover:bg-surface-2'
+
+/** Строка меню настроек: иконка, название, значение справа, стрелка. */
+function MenuRow({ icon, title, value, href, onClick }: { icon: ReactNode, title: string, value?: ReactNode, href?: string, onClick?: () => void }) {
+  const inner = (
+    <>
+      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-surface-2">{icon}</span>
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      {value != null && <span className="shrink-0 text-sm text-muted tabular-nums">{value}</span>}
+      <span className="shrink-0 text-muted"><IconChevronRight /></span>
+    </>
+  )
   return (
-    <Card className={cn(cardPad, 'flex gap-4')}>
-      <span className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-2">{icon}</span>
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <h2 className="text-base font-semibold">{title}</h2>
-        {children}
-      </div>
+    <li className="border-line not-first:border-t">
+      {href ? <a href={href} className={rowCls}>{inner}</a> : <button type="button" onClick={onClick} className={rowCls}>{inner}</button>}
+    </li>
+  )
+}
+
+function Menu({ children }: { children: ReactNode }) {
+  return (
+    <Card className="overflow-hidden">
+      <ul className="flex flex-col">{children}</ul>
     </Card>
   )
 }
 
-export default function SettingsPage({ store, setView }: PageProps) {
-  const { data } = store
+function Install() {
   const install = useInstall()
+  return (
+    <Card className={cn(cardPad, 'flex flex-col gap-3')}>
+      {install.installed
+        ? <Muted>Приложение уже установлено.</Muted>
+        : install.canPrompt
+          ? <Button variant="primary" onClick={install.prompt}>Установить приложение</Button>
+          : install.isIOS
+            ? (
+                <Muted>
+                  В Safari нажмите
+                  {' '}
+                  <span className="inline-block align-middle"><IconShare /></span>
+                  {' '}
+                  «Поделиться», затем «На экран „Домой“».
+                </Muted>
+              )
+            : <Muted>Откройте меню браузера и выберите «Установить приложение» или «Добавить на главный экран».</Muted>}
+    </Card>
+  )
+}
+
+function Currencies({ store, setView }: { store: Store, setView: (code: string) => void }) {
+  const { data } = store
+  const [cur, setCur] = useState<CurrencyDraft | null>(null)
+  return (
+    <>
+      <Card className={cardPad}>
+        <Field label={<span className="text-base font-semibold text-fg">Основная валюта</span>} hint="В ней считаются итоги и графики. Новые счета создаются в ней.">
+          <select
+            className={cn(inputCls, 'mt-1.5')}
+            value={data.mainCurrency}
+            onChange={(e) => {
+              const code = e.target.value
+              store.update(d => ({ ...d, mainCurrency: code }))
+              setView(code)
+            }}
+          >
+            {data.currencies.map(c => <option key={c.code} value={c.code}>{`${c.symbol} — ${c.name}`}</option>)}
+          </select>
+        </Field>
+      </Card>
+
+      <Card className={cardPad}>
+        <SectionTitle action={<LinkButton onClick={() => setCur({ code: '', symbol: '', name: '', rate: '' })}>Добавить</LinkButton>}>
+          Курсы
+        </SectionTitle>
+        <Muted className="mb-2">Курс — сколько единиц валюты за 1 $. Нажмите на валюту, чтобы поменять курс или знак.</Muted>
+        <ul className="-mx-2 flex flex-col">
+          {data.currencies.map(c => (
+            <li key={c.code} className="border-line not-first:border-t">
+              <button
+                type="button"
+                className="flex min-h-14 w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors active:bg-surface-2"
+                onClick={() => setCur({ old: c.code, code: c.code, symbol: c.symbol, name: c.name, rate: String(c.rate).replace('.', ',') })}
+              >
+                <span className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-2 text-sm font-semibold">{c.symbol}</span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{c.name}</span>
+                  <span className="text-xs text-muted">
+                    {c.code}
+                    {c.code === data.mainCurrency && ' · основная'}
+                  </span>
+                </span>
+                <span className="text-sm whitespace-nowrap text-muted tabular-nums">
+                  {c.code === 'USD' ? 'опорная' : `1 $ = ${formatRate(c.rate)} ${c.symbol}`}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {cur && <CurrencySheet store={store} draft={cur} onClose={() => setCur(null)} />}
+    </>
+  )
+}
+
+function DataPage({ store }: { store: Store }) {
+  const { data } = store
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
-  const [cur, setCur] = useState<CurrencyDraft | null>(null)
-  const [importing, setImporting] = useState(false)
 
   const exportData = async () => {
     const name = `money-tracker-${todayISO()}.json`
@@ -157,82 +247,8 @@ export default function SettingsPage({ store, setView }: PageProps) {
 
   return (
     <>
-      {!install.installed && (
-        <IconCard icon={<IconPhone />} title="Установить на рабочий стол">
-          {install.canPrompt
-            ? <Button variant="primary" onClick={install.prompt}>Установить приложение</Button>
-            : install.isIOS
-              ? (
-                  <Muted>
-                    В Safari нажмите
-                    {' '}
-                    <span className="inline-block align-middle"><IconShare /></span>
-                    {' '}
-                    «Поделиться», затем «На экран „Домой“».
-                  </Muted>
-                )
-              : <Muted>Откройте меню браузера и выберите «Установить приложение» или «Добавить на главный экран».</Muted>}
-        </IconCard>
-      )}
-
-      <Card className={cardPad}>
-        <Field label={<span className="text-base font-semibold text-fg">Основная валюта</span>} hint="В ней считаются итоги и графики. Новые счета создаются в ней.">
-          <select
-            className={cn(inputCls, 'mt-1.5')}
-            value={data.mainCurrency}
-            onChange={(e) => {
-              const code = e.target.value
-              store.update(d => ({ ...d, mainCurrency: code }))
-              setView(code)
-            }}
-          >
-            {data.currencies.map(c => <option key={c.code} value={c.code}>{`${c.symbol} — ${c.name}`}</option>)}
-          </select>
-        </Field>
-      </Card>
-
-      <Card className={cardPad}>
-        <SectionTitle action={<LinkButton onClick={() => setCur({ code: '', symbol: '', name: '', rate: '' })}>Добавить</LinkButton>}>
-          Валюты и курсы
-        </SectionTitle>
-        <Muted className="mb-2">Курс — сколько единиц валюты за 1 $. Нажмите на валюту, чтобы поменять курс или знак.</Muted>
-        <ul className="-mx-2 flex flex-col">
-          {data.currencies.map(c => (
-            <li key={c.code} className="border-line not-first:border-t">
-              <button
-                type="button"
-                className="flex min-h-14 w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors active:bg-surface-2"
-                onClick={() => setCur({ old: c.code, code: c.code, symbol: c.symbol, name: c.name, rate: String(c.rate).replace('.', ',') })}
-              >
-                <span className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-2 text-sm font-semibold">{c.symbol}</span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{c.name}</span>
-                  <span className="text-xs text-muted">
-                    {c.code}
-                    {c.code === data.mainCurrency && ' · основная'}
-                  </span>
-                </span>
-                <span className="text-sm whitespace-nowrap text-muted tabular-nums">
-                  {c.code === 'USD' ? 'опорная' : `1 $ = ${formatRate(c.rate)} ${c.symbol}`}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <IconCard icon={<IconUpload />} title="Импорт из «Умного счёта»">
-        <Muted>Перенесите историю из таблицы Excel: счета, категории, переводы.</Muted>
-        <Button className="self-start" onClick={() => setImporting(true)}>Загрузить таблицу .xlsx</Button>
-      </IconCard>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <CategoryEditor store={store} kind="expense" title="Категории расходов" />
-        <CategoryEditor store={store} kind="income" title="Категории доходов" />
-      </div>
-
       <Card className={cn(cardPad, 'flex flex-col gap-3')}>
-        <h2 className="text-base font-semibold">Данные</h2>
+        <h2 className="text-base font-semibold">Копия в файле</h2>
         <Muted>
           Всё хранится только в этом браузере (IndexedDB), на сервер ничего не отправляется.
           Чтобы перенести данные на другое устройство или сделать резервную копию — сохраните файл и загрузите его там.
@@ -249,6 +265,10 @@ export default function SettingsPage({ store, setView }: PageProps) {
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importData} />
         </div>
         {msg && <p className="text-sm" role="status">{msg}</p>}
+      </Card>
+      <Card className={cn(cardPad, 'flex flex-col gap-3')}>
+        <h2 className="text-base font-semibold">Стереть всё</h2>
+        <Muted>Удалит операции, счета, категории и валюты на этом устройстве. Сначала сохраните копию.</Muted>
         <Button
           variant="danger"
           onClick={() => {
@@ -260,13 +280,50 @@ export default function SettingsPage({ store, setView }: PageProps) {
           Стереть все данные
         </Button>
       </Card>
+    </>
+  )
+}
+
+export default function SettingsPage({ store, setView, sub }: PageProps) {
+  const { data } = store
+  const install = useInstall()
+  const [importing, setImporting] = useState(false)
+  const page = isSettingsPage(sub) ? sub : null
+  const main = data.currencies.find(c => c.code === data.mainCurrency)
+  const count = (k: 'expense' | 'income') => data.categories.filter(c => c.kind === k).length
+
+  if (page === 'install')
+    return <Install />
+  if (page === 'currencies')
+    return <Currencies store={store} setView={setView} />
+  if (page === 'expense' || page === 'income')
+    return <CategoryEditor store={store} kind={page} title="Все категории" />
+  if (page === 'data')
+    return <DataPage store={store} />
+
+  const href = (p: keyof typeof SETTINGS_PAGES) => `#/settings/${p}`
+  return (
+    <>
+      {!install.installed && (
+        <Menu>
+          <MenuRow icon={<IconPhone />} title="Установить на рабочий стол" href={href('install')} />
+        </Menu>
+      )}
+      <Menu>
+        <MenuRow icon={<IconCoins />} title={SETTINGS_PAGES.currencies} value={main?.symbol} href={href('currencies')} />
+        <MenuRow icon={<IconArrowUp />} title={SETTINGS_PAGES.expense} value={count('expense')} href={href('expense')} />
+        <MenuRow icon={<IconArrowDown />} title={SETTINGS_PAGES.income} value={count('income')} href={href('income')} />
+      </Menu>
+      <Menu>
+        <MenuRow icon={<IconSheet />} title="Импорт из «Умного счёта»" onClick={() => setImporting(true)} />
+        <MenuRow icon={<IconDatabase />} title={SETTINGS_PAGES.data} href={href('data')} />
+      </Menu>
 
       {importing && (
         <Suspense fallback={null}>
           <ImportSheet store={store} onClose={() => setImporting(false)} />
         </Suspense>
       )}
-      {cur && <CurrencySheet store={store} draft={cur} onClose={() => setCur(null)} />}
     </>
   )
 }
