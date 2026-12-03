@@ -43,6 +43,12 @@ export function dayTitle(date: string, today: string): string {
   return dt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'short', year: y === new Date().getFullYear() ? undefined : 'numeric' })
 }
 
+/** «3 декабря 2026» */
+export function dateTitle(date: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(' г.', '')
+}
+
 /** Разбирает ввод суммы: «1 250,50» → 1250.5 */
 export function parseAmount(s: string): number {
   let t = s.replace(/\s/g, '')

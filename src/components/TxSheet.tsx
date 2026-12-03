@@ -124,7 +124,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   const to = accountOf(data, toAccountId)
   const value = parseAmount(amount)
   const cross = kind === 'transfer' && from && to && from.currency !== to.currency
-  const autoTo = from && to && value > 0 ? convert(data, value, from.currency, to.currency) : 0
+  const autoTo = from && to && value > 0 ? convert(data, value, from.currency, to.currency, date) : 0
   const toValue = cross ? (toAmount === null ? autoTo : parseAmount(toAmount)) : value
 
   if (!data.accounts.length) {
@@ -251,7 +251,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
                     <p className="text-sm text-muted">
                       {value > 0 && toValue > 0
                         ? `Курс обмена: 1 ${symbolOf(data, from!.currency)} = ${formatRate(toValue / value)} ${symbolOf(data, to!.currency)}`
-                        : `По вашему курсу: 1 ${symbolOf(data, from!.currency)} = ${formatRate(convert(data, 1, from!.currency, to!.currency))} ${symbolOf(data, to!.currency)}`}
+                        : `По вашему курсу: 1 ${symbolOf(data, from!.currency)} = ${formatRate(convert(data, 1, from!.currency, to!.currency, date))} ${symbolOf(data, to!.currency)}`}
                       {toAmount !== null && (
                         <>
                           {' · '}

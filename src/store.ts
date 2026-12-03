@@ -4,12 +4,51 @@ import { guessIcon, stripEmoji } from './icons'
 
 export type Kind = 'expense' | 'income' | 'transfer'
 
-/** Валюта. rate — сколько единиц валюты дают за 1 доллар (у USD всегда 1). */
+/** Валюта. rate — сколько единиц валюты дают за 1 доллар (у USD всегда 1), текущий курс. */
 export interface Currency {
   code: string
   symbol: string
   name: string
   rate: number
+  /**
+   * Курсы по датам, по возрастанию from (YYYY-MM-DD). Операция считается по курсу на свою дату,
+   * поэтому смена курса не сдвигает старые итоги. Нет истории — везде текущий rate.
+   */
+  history?: RatePoint[]
+}
+
+export interface RatePoint { from: string, rate: number }
+
+/** Самая ранняя дата: курс, действовавший «всегда до» первой смены. */
+export const EPOCH = '0000-01-01'
+
+/**
+ * Новый курс с даты from: прежний курс остаётся для операций до этой даты.
+ * Одна дата — одна точка (повторная правка в тот же день заменяет её).
+ */
+export function withRate(c: Currency, rate: number, from: string): Currency {
+  if (c.code === 'USD')
+    return { ...c, rate: 1, history: undefined }
+  const hist = c.history?.length ? [...c.history] : [{ from: EPOCH, rate: c.rate }]
+  const i = hist.findIndex(p => p.from === from)
+  if (i >= 0)
+    hist[i] = { from, rate }
+  else hist.push({ from, rate })
+  hist.sort((a, b) => a.from.localeCompare(b.from))
+  // соседние одинаковые курсы не нужны
+  const clean = hist.filter((p, k) => k === 0 || p.rate !== hist[k - 1].rate)
+  const current = rateAt(clean, todayISO()) ?? rate
+  return { ...c, rate: current, history: clean.length > 1 ? clean : undefined }
+}
+
+function rateAt(hist: RatePoint[], date: string): number | undefined {
+  let r: number | undefined
+  for (const p of hist) {
+    if (p.from <= date)
+      r = p.rate
+    else break
+  }
+  return r ?? hist[0]?.rate
 }
 
 /** Счёт: кошелёк, карта или копилка (savings). Деньги на счёте — в его валюте. */
@@ -144,7 +183,15 @@ export function parseData(raw: unknown): Data {
 
   const currencies = r.currencies
     .filter(c => c && typeof c.code === 'string' && c.code.trim())
-    .map(c => ({ code: c.code.trim(), symbol: String(c.symbol || c.code), name: String(c.name || c.code), rate: c.code === 'USD' ? 1 : num(c.rate, 1) || 1 }))
+    .map((c) => {
+      const history = c.code !== 'USD' && Array.isArray(c.history)
+        ? c.history
+            .filter(p => p && typeof p.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.from) && num(p.rate) > 0)
+            .map(p => ({ from: p.from, rate: p.rate }))
+            .sort((a, b) => a.from.localeCompare(b.from))
+        : []
+      return { code: c.code.trim(), symbol: String(c.symbol || c.code), name: String(c.name || c.code), rate: c.code === 'USD' ? 1 : num(c.rate, 1) || 1, ...(history.length > 1 ? { history } : {}) }
+    })
   if (!currencies.some(c => c.code === 'USD'))
     currencies.unshift(DEFAULT_CURRENCIES[0])
   const codes = new Set(currencies.map(c => c.code))
@@ -321,9 +368,8 @@ export function useStore() {
     saveAccount: (a: Account) => update(d => ({ ...d, accounts: upsert(d.accounts, a), defaultAccountId: d.defaultAccountId || (a.savings ? '' : a.id) })),
     /**
      * Удаляет счёт. С moveTo — остаток и все операции переходят на этот счёт, без — операции удаляются.
-     * Операции в другой валюте пересчитываются по текущему курсу: итоги и графики и так считаются
-     * по текущим курсам, поэтому статистика не меняется. Остаток — по rate (сколько единиц валюты
-     * нового счёта за 1 единицу старого), если обменяли по своему курсу.
+     * Операции в другой валюте пересчитываются по курсу на свою дату — итоги и графики не меняются.
+     * Остаток — по текущему курсу или по rate (сколько единиц валюты нового счёта за 1 единицу старого).
      */
     deleteAccount: (id: string, moveTo?: string, rate?: number) => update((d) => {
       const from = accountOf(d, id)
@@ -331,7 +377,8 @@ export function useStore() {
       let txs = d.txs.filter(t => t.accountId !== id && t.toAccountId !== id)
       let others = d.accounts.filter(a => a.id !== id)
       if (from && to) {
-        const conv = (n: number) => Math.round(convert(d, n, from.currency, to.currency) * 100) / 100
+        // по курсу на дату операции: итоги и графики после переноса не меняются
+        const conv = (n: number, date?: string) => Math.round(convert(d, n, from.currency, to.currency, date) * 100) / 100
         txs = d.txs.flatMap((t): Tx[] => {
           const out = t.accountId === id
           const into = t.kind === 'transfer' && t.toAccountId === id
@@ -339,14 +386,15 @@ export function useStore() {
           if ((out && t.toAccountId === to.id) || (into && t.accountId === to.id))
             return []
           if (out)
-            return [{ ...t, accountId: to.id, amount: conv(t.amount) }]
+            return [{ ...t, accountId: to.id, amount: conv(t.amount, t.date) }]
           if (into)
-            return [{ ...t, toAccountId: to.id, toAmount: conv(t.toAmount ?? 0) }]
+            return [{ ...t, toAccountId: to.id, toAmount: conv(t.toAmount ?? 0, t.date) }]
           return [t]
         })
         // остаток должен сойтись: недостающее (переводы между двумя счетами, округление) — в начальный остаток
         const rest = balance(d, id)
         const before = balance(d, to.id) + (rate && rate > 0 ? Math.round(rest * rate * 100) / 100 : conv(rest))
+        // остаток — по текущему курсу или по введённому курсу обмена
         const draft = { ...d, txs, accounts: others }
         const diff = Math.round((before - balance(draft, to.id)) * 100) / 100
         others = others.map(a => (a.id === to.id ? { ...a, initial: Math.round((a.initial + diff) * 100) / 100 } : a))
@@ -358,10 +406,14 @@ export function useStore() {
         defaultAccountId: d.defaultAccountId === id ? (to && !to.savings ? to.id : others.find(a => !a.savings)?.id ?? '') : d.defaultAccountId,
       }
     }),
-    saveCurrency: (c: Currency, oldCode?: string) => update((d) => {
+    /** Сохраняет валюту. Изменённый курс действует с даты from (по умолчанию сегодня), прежний — до неё. */
+    saveCurrency: (c: Currency, oldCode?: string, from?: string) => update((d) => {
       const code = oldCode ?? c.code
-      const exists = d.currencies.some(x => x.code === code)
-      const currencies = exists ? d.currencies.map(x => x.code === code ? c : x) : [...d.currencies, c]
+      const prev = d.currencies.find(x => x.code === code)
+      let next: Currency = { ...c, history: prev?.history }
+      if (prev && (prev.rate !== c.rate || from))
+        next = withRate({ ...next, rate: prev.rate }, c.rate, from ?? todayISO())
+      const currencies = prev ? d.currencies.map(x => x.code === code ? next : x) : [...d.currencies, next]
       // смена кода — переименовываем у счетов
       const rename = (x: string) => (oldCode && x === oldCode ? c.code : x)
       return {
@@ -423,15 +475,19 @@ export type Store = ReturnType<typeof useStore>
 
 // ---------- Курсы и балансы ----------
 
-export function rateOf(data: Data, code: string): number {
-  return data.currencies.find(c => c.code === code)?.rate || 1
+/** Курс валюты (за 1 $): текущий или на дату date. */
+export function rateOf(data: Data, code: string, date?: string): number {
+  const c = data.currencies.find(x => x.code === code)
+  if (!c)
+    return 1
+  return (date && c.history ? rateAt(c.history, date) : c.rate) || 1
 }
 
-/** Перевод суммы между валютами через доллар по курсам пользователя. */
-export function convert(data: Data, amount: number, from: string, to: string): number {
+/** Перевод суммы между валютами через доллар: по текущим курсам или по курсам на дату date. */
+export function convert(data: Data, amount: number, from: string, to: string, date?: string): number {
   if (from === to)
     return amount
-  return (amount / rateOf(data, from)) * rateOf(data, to)
+  return (amount / rateOf(data, from, date)) * rateOf(data, to, date)
 }
 
 export function accountOf(data: Data, id: string | undefined): Account | undefined {
@@ -456,9 +512,9 @@ export function totalIn(data: Data, to: string, filter: (a: Account) => boolean 
   return data.accounts.filter(filter).reduce((s, a) => s + convert(data, balance(data, a.id), a.currency, to), 0)
 }
 
-/** Сумма операции в валюте `to` (для итогов и графиков). */
+/** Сумма операции в валюте `to` по курсу на дату операции (для итогов и графиков). */
 export function txIn(data: Data, t: Tx, to: string): number {
-  return convert(data, t.amount, accountOf(data, t.accountId)?.currency ?? to, to)
+  return convert(data, t.amount, accountOf(data, t.accountId)?.currency ?? to, to, t.date)
 }
 
 export function sumKind(data: Data, txs: Tx[], kind: 'income' | 'expense', to: string): number {

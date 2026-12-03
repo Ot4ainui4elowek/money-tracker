@@ -6,9 +6,9 @@ import { CategoryEditor } from '../components/Categories'
 import { IconArrowDown, IconArrowUp, IconChevronRight, IconCoins, IconDatabase, IconDownload, IconPhone, IconShare, IconSheet, IconTrash, IconUpload } from '../components/Icons'
 import { useConfirm } from '../components/Confirm'
 import { Sheet } from '../components/Sheet'
-import { formatRate } from '../format'
+import { dateTitle, formatRate } from '../format'
 import { useInstall } from '../hooks'
-import { parseData, todayISO } from '../store'
+import { EPOCH, parseData, todayISO } from '../store'
 import { isSettingsPage, SETTINGS_PAGES } from './settingsPages'
 import { Actions, Button, Card, cardPad, cn, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Suffix } from '../ui'
 
@@ -26,6 +26,10 @@ function CurrencySheet({ store, draft, onClose }: { store: Store, draft: Currenc
   const usedBy = d.old ? data.accounts.filter(a => a.currency === d.old) : []
   const locked = !!d.old && !isUSD && (usedBy.length > 0 || data.mainCurrency === d.old)
   const rate = Number(d.rate.replace(/\s/g, '').replace(',', '.'))
+  const prev = d.old ? data.currencies.find(c => c.code === d.old) : undefined
+  // новый курс действует с даты (по умолчанию сегодня); операции до неё остаются по прежнему курсу
+  const [from, setFrom] = useState(todayISO())
+  const rateChanged = !!prev && !isUSD && rate > 0 && rate !== prev.rate
   const set = (patch: Partial<CurrencyDraft>) => {
     setD({ ...d, ...patch })
     setError('')
@@ -45,7 +49,7 @@ function CurrencySheet({ store, draft, onClose }: { store: Store, draft: Currenc
           if (!isUSD && !(rate > 0))
             return setError('Введите курс больше нуля')
           const c: Currency = { code, symbol: d.symbol.trim() || code, name: d.name.trim() || code, rate: isUSD ? 1 : rate }
-          store.saveCurrency(c, d.old)
+          store.saveCurrency(c, d.old, rateChanged ? from || todayISO() : undefined)
           onClose()
         }}
       >
@@ -69,6 +73,24 @@ function CurrencySheet({ store, draft, onClose }: { store: Store, draft: Currenc
                 </Suffix>
               </Field>
             )}
+        {rateChanged && (
+          <Field label="Новый курс действует с" hint="Операции до этой даты останутся по прежнему курсу — старые итоги и графики не изменятся.">
+            <input className={inputCls} type="date" value={from} max={todayISO()} onChange={e => setFrom(e.target.value)} />
+          </Field>
+        )}
+        {prev?.history && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm text-muted">История курса</span>
+            <ul className="flex flex-col rounded-md border border-line text-sm">
+              {[...prev.history].reverse().map(p => (
+                <li key={p.from} className="flex justify-between gap-3 border-line px-3 py-2 not-first:border-t">
+                  <span className="text-muted">{p.from === EPOCH ? 'раньше' : `с ${dateTitle(p.from)}`}</span>
+                  <span className="tabular-nums">{`1 $ = ${formatRate(p.rate)} ${prev.symbol}`}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {error && <ErrorText>{error}</ErrorText>}
         <Actions>
           {d.old && !isUSD && (

@@ -9,7 +9,7 @@
  */
 import type { Account, Category, Data, Tx } from '../store'
 import type { Cell } from './xlsx'
-import { normalizeCategory, uid } from '../store'
+import { normalizeCategory, todayISO, uid, withRate } from '../store'
 import { excelDate } from './xlsx'
 
 type SrcType = 'expense' | 'income' | 'in' | 'out'
@@ -214,10 +214,13 @@ export function applyImport(data: Data, plan: ImportPlan, targets: Record<string
     }
   }
   if (useFileRates) {
-    for (const c of currencies) {
+    for (const [i, c] of currencies.entries()) {
       const r = fileRate(c.code)
-      if (c.code !== 'USD' && r)
-        c.rate = Math.round(r * 1e4) / 1e4
+      if (c.code === 'USD' || !r)
+        continue
+      const rate = Math.round(r * 1e4) / 1e4
+      // есть история курсов — курс из файла становится новой точкой с сегодняшнего дня
+      currencies[i] = c.history ? withRate(c, rate, todayISO()) : { ...c, rate }
     }
   }
 
