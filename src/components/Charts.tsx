@@ -1,7 +1,7 @@
-import { colorFor, money, monthShort, moneyShort } from '../format'
+import { colorFor, monthShort, moneyShort } from '../format'
 
 /** Кольцо расходов по категориям. Строится из настоящих сумм. */
-export function Donut({ items, currency, total }: { items: { name: string, value: number }[], currency: string, total: number }) {
+export function Donut({ items, fmt, total }: { items: { name: string, value: number }[], fmt: (n: number) => string, total: number }) {
   const r = 52
   const c = 2 * Math.PI * r
   // Больше 6 категорий — хвост сворачиваем в «Остальное»
@@ -12,7 +12,7 @@ export function Donut({ items, currency, total }: { items: { name: string, value
 
   return (
     <div className="donut-wrap">
-      <figure className="donut" aria-label={`Расходы за месяц: ${money(total, currency)}`}>
+      <figure className="donut" aria-label={`Расходы за месяц: ${fmt(total)}`}>
         <svg viewBox="0 0 120 120" role="img" aria-hidden="true">
           <circle cx="60" cy="60" r={r} className="donut-track" />
           {total > 0 && parts.map((p) => {
@@ -35,7 +35,7 @@ export function Donut({ items, currency, total }: { items: { name: string, value
         </svg>
         <figcaption>
           <span className="muted small">Расходы</span>
-          <strong>{money(total, currency)}</strong>
+          <strong>{fmt(total)}</strong>
         </figcaption>
       </figure>
       <ul className="legend">
@@ -43,7 +43,7 @@ export function Donut({ items, currency, total }: { items: { name: string, value
           <li key={p.name}>
             <span className="legend-dot" style={{ background: p.name === 'Остальное' ? '#94a3b8' : colorFor(p.name) }} aria-hidden="true" />
             <span className="legend-name">{p.name}</span>
-            <span className="legend-val">{money(p.value, currency)}</span>
+            <span className="legend-val">{fmt(p.value)}</span>
             <span className="legend-pct muted">{Math.round((p.value / total) * 100)}%</span>
           </li>
         ))}

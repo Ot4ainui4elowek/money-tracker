@@ -135,22 +135,57 @@ svg { flex-shrink: 0; vertical-align: middle; }
 
 /* ---------- Обзор ---------- */
 .hero {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  display: flex; flex-direction: column; gap: 10px;
   padding: clamp(18px, 5vw, 26px);
   background:
     radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--brand) 18%, transparent), transparent 60%),
     var(--surface);
 }
 .hero p { margin: 0; }
-.hero-value { font-size: clamp(2rem, 9vw, 2.75rem); font-weight: 750; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; transition: color 0.3s; }
-.hero-value.neg { color: var(--expense); }
+.hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hero-value { font-size: clamp(2rem, 9vw, 2.75rem); font-weight: 750; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; transition: color 0.3s; line-height: 1.1; }
+.neg { color: var(--expense) !important; }
+.hero-split { display: flex; align-items: stretch; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hero-split > span:first-child { display: flex; flex-direction: column; justify-content: center; }
+.hero-split strong { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.hero-note { font-size: 0.75rem; }
 .hero-jar {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  padding: 10px 16px; border: 0; border-radius: var(--radius-sm);
+  padding: 8px 14px; border: 0; border-radius: var(--radius-sm); text-decoration: none;
   background: color-mix(in srgb, var(--saving) 12%, transparent); color: var(--saving); text-align: left;
 }
-.hero-jar .muted { color: inherit; opacity: 0.8; }
+.view-switch { display: inline-flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--surface-2); }
+.view-opt { min-width: 40px; height: 36px; padding: 0 10px; border: 0; border-radius: 99px; background: none; color: var(--muted); font-weight: 650; transition: background 0.15s, color 0.15s; }
+.view-opt[aria-checked='true'] { background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
 
+/* Счета */
+.acc-strip { display: flex; gap: 10px; padding-bottom: 6px; }
+.acc-card {
+  flex: 0 0 auto; min-width: 150px; max-width: 220px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 14px 16px; border: 0; text-align: left; transition: transform 0.15s;
+}
+.acc-card:active { transform: scale(0.97); }
+.acc-card strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.acc-savings strong { color: var(--saving); }
+.acc-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.acc-star { color: #f59e0b; font-size: 0.85rem; }
+.acc-list { display: grid; gap: 12px; }
+@media (min-width: 720px) { .acc-list { grid-template-columns: 1fr 1fr; } }
+.acc-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+.acc-row .jar-actions { grid-column: 1 / -1; }
+.acc-edit { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 4px 0; border: 0; background: none; text-align: left; }
+.acc-edit .acc-name { font-size: 1.05rem; text-decoration: underline dotted var(--muted); text-underline-offset: 4px; }
+.acc-bal { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.acc-bal strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.link-btn { border: 0; background: none; padding: 8px 4px; color: var(--brand); font-weight: 600; font-size: 0.92rem; }
+
+/* Валюты */
+.cur-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.cur-list li + li { border-top: 1px solid var(--border); }
+.cur-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; border: 0; background: none; text-align: left; }
+.cur-sym { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 6px; border-radius: 12px; background: var(--surface-2); font-weight: 700; }
+.cur-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cur-rate { font-variant-numeric: tabular-nums; font-size: 0.9rem; white-space: nowrap; }
 .month-switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .month-title { border: 0; background: none; font-size: 1.1rem; font-weight: 650; padding: 8px 12px; border-radius: var(--radius-sm); }
 .month-title:disabled { opacity: 1; }
@@ -221,17 +256,19 @@ svg { flex-shrink: 0; vertical-align: middle; }
   color: #fff; font-weight: 700; font-size: 0.95rem;
 }
 .tx-dot.kind-income { background: var(--income); }
-.tx-dot.kind-saving { background: var(--saving); }
+.tx-dot.kind-transfer { background: var(--saving); }
 .tx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tx-title, .tx-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tx-title { font-weight: 550; }
 .tx-note { font-size: 0.82rem; color: var(--muted); }
 .tx-amount { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .amount-income { color: var(--income); }
-.amount-saving { color: var(--saving); }
+.amount-transfer { color: var(--fg); }
+.tx-amounts { display: flex; flex-direction: column; align-items: flex-end; }
+.tx-sub { font-size: 0.82rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .search { margin: 0; }
-.scroll-x { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); }
+.scroll-x, .chips.scroll-x { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); }
 .scroll-x::-webkit-scrollbar { display: none; }
 
 /* ---------- Копилки ---------- */
@@ -265,7 +302,7 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .btn-primary { background: var(--brand); color: var(--brand-fg); }
 .btn-primary.btn-income { background: var(--income); color: #fff; }
 .btn-primary.btn-expense { background: var(--expense); color: #fff; }
-.btn-primary.btn-saving, .btn-saving { background: var(--saving); color: #fff; }
+.btn-primary.btn-transfer, .btn-saving { background: var(--saving); color: #fff; }
 .btn-ghost { background: var(--surface-2); }
 .btn-danger { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .wide { width: 100%; }
@@ -293,7 +330,7 @@ select.input { appearance: auto; }
 .seg[aria-checked='true'] { background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
 .seg-expense[aria-checked='true'] { color: var(--expense); }
 .seg-income[aria-checked='true'] { color: var(--income); }
-.seg-saving[aria-checked='true'] { color: var(--saving); }
+.seg-transfer[aria-checked='true'] { color: var(--saving); }
 .segmented.small .seg { min-height: 40px; font-size: 0.9rem; }
 
 /* ---------- Форма операции ---------- */
@@ -310,6 +347,17 @@ select.input { appearance: auto; }
 }
 .amount-field input:focus { outline: none; }
 .amount-cur { font-size: 1.8rem; font-weight: 600; color: var(--muted); }
+.chip-sub { margin-left: 6px; opacity: 0.65; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.hint { margin: -8px 0 0; font-size: 0.85rem; color: var(--expense); }
+.exchange { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.exchange p { margin: 0; }
+.exchange .input { background: var(--surface); }
+.input-suffix { position: relative; display: block; }
+.input-suffix .input { padding-right: 56px; }
+.input-suffix > span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 600; pointer-events: none; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.check input { width: 22px; height: 22px; accent-color: var(--brand); }
+.row2.row2-even { grid-template-columns: 1fr 1fr; }
 .error { margin: 0; color: var(--danger); font-weight: 500; }
 .form-actions { display: flex; gap: 10px; }
 .form-actions .btn-primary { flex: 1; }

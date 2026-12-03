@@ -1,4 +1,5 @@
-import type { Kind, Tx } from './store'
+import type { TxPreset } from './components/TxSheet'
+import type { Tx } from './store'
 import type { PageProps } from './pages'
 import type { Route } from './hooks'
 import type { ComponentType } from 'react'
@@ -6,19 +7,19 @@ import { useState } from 'react'
 import { IconHome, IconJar, IconList, IconPlus, IconSettings } from './components/Icons'
 import { TxSheet } from './components/TxSheet'
 import { useOnline, useRoute } from './hooks'
-import { HistoryPage, HomePage, SavingsPage, SettingsPage } from './pages'
+import { AccountsPage, HistoryPage, HomePage, SettingsPage } from './pages'
 import { monthKey, todayISO, useStore } from './store'
 
 const NAV: { id: Route, label: string, icon: ComponentType }[] = [
   { id: 'home', label: 'Обзор', icon: IconHome },
   { id: 'history', label: 'История', icon: IconList },
-  { id: 'savings', label: 'Копилки', icon: IconJar },
+  { id: 'accounts', label: 'Счета', icon: IconJar },
   { id: 'settings', label: 'Настройки', icon: IconSettings },
 ]
 
-const TITLES: Record<Route, string> = { home: 'Копилка', history: 'История', savings: 'Отложенное', settings: 'Настройки' }
+const TITLES: Record<Route, string> = { home: 'Копилка', history: 'История', accounts: 'Счета', settings: 'Настройки' }
 
-type SheetState = { tx: Tx } | { kind?: Kind, jarId?: string, withdraw?: boolean } | null
+type SheetState = { tx: Tx } | TxPreset | null
 
 export function App() {
   const store = useStore()
@@ -26,16 +27,20 @@ export function App() {
   const [month, setMonth] = useState(() => monthKey(todayISO()))
   const [sheet, setSheet] = useState<SheetState>(null)
   const online = useOnline()
+  const [viewState, setView] = useState<string | null>(null)
+  const view = viewState && store.data.currencies.some(c => c.code === viewState) ? viewState : store.data.mainCurrency
 
   const props: PageProps = {
     store,
     month,
     setMonth,
+    view,
+    setView,
     openTx: tx => setSheet({ tx }),
     newTx: opts => setSheet(opts),
   }
 
-  const Page = { home: HomePage, history: HistoryPage, savings: SavingsPage, settings: SettingsPage }[route]
+  const Page = { home: HomePage, history: HistoryPage, accounts: AccountsPage, settings: SettingsPage }[route]
   const navItems = NAV.map(n => (
     <a
       key={n.id}
@@ -65,7 +70,7 @@ export function App() {
 
       <nav className="tabbar" aria-label="Разделы">
         {navItems.slice(0, 2)}
-        <button type="button" className="fab" aria-label="Добавить операцию" onClick={() => setSheet({ kind: route === 'savings' ? 'saving' : 'expense' })}>
+        <button type="button" className="fab" aria-label="Добавить операцию" onClick={() => setSheet({ kind: 'expense' })}>
           <IconPlus />
         </button>
         {navItems.slice(2)}

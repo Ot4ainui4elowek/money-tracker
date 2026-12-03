@@ -1,23 +1,8 @@
 import type { Data, Tx } from '../store'
 import { colorFor, dayTitle, money } from '../format'
-import { todayISO } from '../store'
+import { accountOf, todayISO, txIn } from '../store'
 
-function txTitle(t: Tx, data: Data): string {
-  if (t.kind === 'saving') {
-    const jar = data.jars.find(j => j.id === t.category)
-    return `${t.amount >= 0 ? 'В копилку' : 'Из копилки'} «${jar?.name ?? 'удалена'}»`
-  }
-  return t.category
-}
-
-function signed(t: Tx): number {
-  // Как операция меняет свободные деньги
-  if (t.kind === 'income')
-    return t.amount
-  return -t.amount
-}
-
-export function TxList({ txs, data, onOpen, empty }: { txs: Tx[], data: Data, onOpen: (t: Tx) => void, empty?: string }) {
+export function TxList({ txs, data, view, onOpen, empty }: { txs: Tx[], data: Data, view: string, onOpen: (t: Tx) => void, empty?: string }) {
   if (!txs.length)
     return <p className="empty">{empty ?? 'Операций пока нет'}</p>
 
@@ -29,6 +14,8 @@ export function TxList({ txs, data, onOpen, empty }: { txs: Tx[], data: Data, on
       last.items.push(t)
     else groups.push({ date: t.date, items: [t] })
   }
+  // Итог дня: доходы − расходы в валюте показа (переводы не меняют общую сумму)
+  const dayNet = (items: Tx[]) => items.reduce((s, t) => t.kind === 'transfer' ? s : s + (t.kind === 'income' ? 1 : -1) * txIn(data, t, view), 0)
 
   return (
     <div className="tx-groups">
@@ -36,23 +23,38 @@ export function TxList({ txs, data, onOpen, empty }: { txs: Tx[], data: Data, on
         <section key={g.date} className="tx-group">
           <h3 className="tx-day">
             <span>{dayTitle(g.date, today)}</span>
-            <span className="muted">{money(g.items.reduce((s, t) => s + signed(t), 0), data.currency, true)}</span>
+            <span className="muted">{money(data, dayNet(g.items), view, true)}</span>
           </h3>
           <ul className="card tx-list">
-            {g.items.map(t => (
-              <li key={t.id}>
-                <button type="button" className="tx" onClick={() => onOpen(t)}>
-                  <span className={`tx-dot kind-${t.kind}`} style={t.kind === 'expense' ? { background: colorFor(t.category) } : undefined} aria-hidden="true">
-                    {(t.kind === 'saving' ? '◎' : t.category.charAt(0)).toUpperCase()}
-                  </span>
-                  <span className="tx-main">
-                    <span className="tx-title">{txTitle(t, data)}</span>
-                    {t.note && <span className="tx-note">{t.note}</span>}
-                  </span>
-                  <span className={`tx-amount amount-${t.kind}`}>{money(signed(t), data.currency, true)}</span>
-                </button>
-              </li>
-            ))}
+            {g.items.map((t) => {
+              const from = accountOf(data, t.accountId)
+              const to = accountOf(data, t.toAccountId)
+              const cur = from?.currency ?? view
+              const isTransfer = t.kind === 'transfer'
+              return (
+                <li key={t.id}>
+                  <button type="button" className="tx" onClick={() => onOpen(t)}>
+                    <span className={`tx-dot kind-${t.kind}`} style={t.kind === 'expense' ? { background: colorFor(t.category) } : undefined} aria-hidden="true">
+                      {isTransfer ? '⇄' : t.category.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="tx-main">
+                      <span className="tx-title">{isTransfer ? `${from?.name} → ${to?.name}` : t.category}</span>
+                      <span className="tx-note">
+                        {isTransfer ? t.note : [from?.name, t.note].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <span className="tx-amounts">
+                      <span className={`tx-amount amount-${t.kind}`}>
+                        {money(data, t.kind === 'income' ? t.amount : -t.amount, cur, true)}
+                      </span>
+                      {isTransfer && to && to.currency !== cur && (
+                        <span className="tx-sub amount-income">{money(data, t.toAmount ?? 0, to.currency, true)}</span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         </section>
       ))}

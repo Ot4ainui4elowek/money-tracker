@@ -1,34 +1,28 @@
-export const CURRENCIES = [
-  { code: 'RUB', label: 'Рубль ₽' },
-  { code: 'USD', label: 'Доллар $' },
-  { code: 'EUR', label: 'Евро €' },
-  { code: 'UAH', label: 'Гривна ₴' },
-  { code: 'BYN', label: 'Бел. рубль Br' },
-  { code: 'KZT', label: 'Тенге ₸' },
-  { code: 'UZS', label: 'Сум' },
-  { code: 'GEL', label: 'Лари ₾' },
-  { code: 'TRY', label: 'Лира ₺' },
-]
+import type { Data } from './store'
 
-const cache = new Map<string, Intl.NumberFormat>()
-
-function fmt(currency: string, signed: boolean) {
-  const key = `${currency}|${signed}`
-  let f = cache.get(key)
+const nf = new Map<string, Intl.NumberFormat>()
+function numFmt(signed: boolean) {
+  const key = String(signed)
+  let f = nf.get(key)
   if (!f) {
-    try {
-      f = new Intl.NumberFormat('ru-RU', { style: 'currency', currency, maximumFractionDigits: 2, minimumFractionDigits: 0, signDisplay: signed ? 'exceptZero' : 'auto' })
-    }
-    catch {
-      f = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, signDisplay: signed ? 'exceptZero' : 'auto' })
-    }
-    cache.set(key, f)
+    f = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, minimumFractionDigits: 0, signDisplay: signed ? 'exceptZero' : 'auto' })
+    nf.set(key, f)
   }
   return f
 }
 
-export function money(value: number, currency: string, signed = false): string {
-  return fmt(currency, signed).format(value)
+export function symbolOf(data: Data, code: string): string {
+  return data.currencies.find(c => c.code === code)?.symbol || code
+}
+
+/** «1 250,5 $» — знак валюты из настроек пользователя. */
+export function money(data: Data, value: number, code: string, signed = false): string {
+  const v = Math.round(value * 100) / 100
+  return `${numFmt(signed).format(Object.is(v, -0) ? 0 : v)}\u00A0${symbolOf(data, code)}`
+}
+
+export function formatRate(n: number): string {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 }).format(n)
 }
 
 /** Короткая запись для графиков: 12,3 тыс. */

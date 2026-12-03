@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
-export type Route = 'home' | 'history' | 'savings' | 'settings'
-const ROUTES: Route[] = ['home', 'history', 'savings', 'settings']
+export type Route = 'home' | 'history' | 'accounts' | 'settings'
+const ROUTES: Route[] = ['home', 'history', 'accounts', 'settings']
 
 function readHash(): Route {
   const h = location.hash.replace(/^#\/?/, '') as Route

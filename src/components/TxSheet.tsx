@@ -1,68 +1,99 @@
 import type { FormEvent } from 'react'
-import type { Kind, Store, Tx } from '../store'
+import type { Data, Kind, Store, Tx } from '../store'
 import { useState } from 'react'
-import { money, parseAmount } from '../format'
-import { jarBalance, todayISO, uid } from '../store'
+import { formatRate, money, parseAmount, symbolOf } from '../format'
+import { accountOf, balance, convert, todayISO, uid } from '../store'
 import { Sheet } from './Sheet'
 
-export const KIND_LABEL: Record<Kind, string> = { expense: 'Расход', income: 'Доход', saving: 'Отложить' }
+export const KIND_LABEL: Record<Kind, string> = { expense: 'Расход', income: 'Доход', transfer: 'Перевод' }
 
-interface Props {
-  store: Store
-  /** Редактируем существующую операцию */
-  tx?: Tx
-  /** Или создаём новую с этим видом / копилкой */
+export interface TxPreset {
   kind?: Kind
-  jarId?: string
-  withdraw?: boolean
+  accountId?: string
+  toAccountId?: string
+}
+
+interface Props extends TxPreset {
+  store: Store
+  tx?: Tx
   onClose: () => void
 }
 
-export function TxSheet({ store, tx, kind: kind0, jarId, withdraw, onClose }: Props) {
+const toInput = (n: number) => (n ? String(Math.round(n * 100) / 100).replace('.', ',') : '')
+
+function AccountChips({ data, value, onChange, exclude, label }: { data: Data, value: string, onChange: (id: string) => void, exclude?: string, label: string }) {
+  return (
+    <fieldset className="field">
+      <legend>{label}</legend>
+      <div className="chips">
+        {data.accounts.filter(a => a.id !== exclude).map(a => (
+          <button key={a.id} type="button" className="chip" aria-pressed={value === a.id} onClick={() => onChange(a.id)}>
+            {a.savings ? '◎ ' : ''}
+            {a.name}
+            <span className="chip-sub">{money(data, balance(data, a.id), a.currency)}</span>
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: to0, onClose }: Props) {
   const { data } = store
+  const firstRegular = data.accounts.find(a => !a.savings)?.id ?? data.accounts[0]?.id ?? ''
+  const defaultAcc = accountOf(data, data.defaultAccountId) ? data.defaultAccountId : firstRegular
+
   const [kind, setKind] = useState<Kind>(tx?.kind ?? kind0 ?? 'expense')
-  const [out, setOut] = useState(tx ? tx.kind === 'saving' && tx.amount < 0 : !!withdraw)
-  const [amount, setAmount] = useState(tx ? String(Math.abs(tx.amount)).replace('.', ',') : '')
-  const [category, setCategory] = useState(tx?.category ?? (kind0 === 'saving' ? jarId ?? data.jars[0]?.id ?? '' : ''))
+  const [accountId, setAccountId] = useState(tx?.accountId ?? acc0 ?? defaultAcc)
+  const [toAccountId, setToAccountId] = useState(tx?.toAccountId ?? to0 ?? data.accounts.find(a => a.id !== (acc0 ?? defaultAcc))?.id ?? '')
+  const [amount, setAmount] = useState(tx ? toInput(tx.amount) : '')
+  // Сумма зачисления при переводе между валютами: null — считаем по курсу, иначе введена вручную
+  const [toAmount, setToAmount] = useState<string | null>(tx?.kind === 'transfer' && tx.toAmount !== tx.amount ? toInput(tx.toAmount ?? 0) : null)
+  const [category, setCategory] = useState(tx?.category ?? '')
   const [date, setDate] = useState(tx?.date ?? todayISO())
   const [note, setNote] = useState(tx?.note ?? '')
-  const [newJar, setNewJar] = useState('')
   const [error, setError] = useState('')
 
-  const options = kind === 'saving'
-    ? data.jars.map(j => ({ id: j.id, label: j.name }))
-    : data.categories[kind].map(c => ({ id: c, label: c }))
+  const from = accountOf(data, accountId)
+  const to = accountOf(data, toAccountId)
+  const value = parseAmount(amount)
+  const cross = kind === 'transfer' && from && to && from.currency !== to.currency
+  const autoTo = from && to && value > 0 ? convert(data, value, from.currency, to.currency) : 0
+  const toValue = cross ? (toAmount === null ? autoTo : parseAmount(toAmount)) : value
 
-  const switchKind = (k: Kind) => {
-    setKind(k)
-    setError('')
-    setCategory(k === 'saving' ? data.jars[0]?.id ?? '' : '')
+  if (!data.accounts.length) {
+    return (
+      <Sheet title="Новая операция" onClose={onClose}>
+        <p className="empty">Сначала добавьте счёт в разделе «Счета».</p>
+        <a className="btn btn-primary wide" href="#/accounts" onClick={onClose}>К счетам</a>
+      </Sheet>
+    )
   }
+
+  const left = from && value > 0 && kind !== 'income' ? balance(data, from.id, tx?.id) - value : null
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const value = parseAmount(amount)
     if (!(value > 0))
       return setError('Введите сумму больше нуля')
-    let cat = category
-    if (kind === 'saving' && !data.jars.length) {
-      const name = newJar.trim() || 'Копилка'
-      const jar = { id: uid(), name, target: 0 }
-      store.saveJar(jar)
-      cat = jar.id
+    if (!from)
+      return setError('Выберите счёт')
+    if (kind === 'transfer') {
+      if (!to)
+        return setError('Выберите, куда перевести')
+      if (!(toValue > 0))
+        return setError('Введите, сколько пришло на счёт')
     }
-    if (!cat)
-      return setError(kind === 'saving' ? 'Выберите копилку' : 'Выберите категорию')
-    if (kind === 'saving' && out) {
-      const has = jarBalance(data.txs.filter(t => t.id !== tx?.id), cat)
-      if (value > has)
-        return setError(`В копилке только ${money(has, data.currency)}`)
+    else if (!category) {
+      return setError('Выберите категорию')
     }
     store.saveTx({
       id: tx?.id ?? uid(),
       kind,
-      amount: kind === 'saving' && out ? -value : value,
-      category: cat,
+      accountId: from.id,
+      amount: value,
+      ...(kind === 'transfer' ? { toAccountId: to!.id, toAmount: Math.round(toValue * 100) / 100 } : {}),
+      category: kind === 'transfer' ? '' : category,
       date: date || todayISO(),
       note: note.trim(),
       createdAt: tx?.createdAt ?? Date.now(),
@@ -75,19 +106,25 @@ export function TxSheet({ store, tx, kind: kind0, jarId, withdraw, onClose }: Pr
     <Sheet title={tx ? 'Изменить операцию' : 'Новая операция'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <div className="segmented" role="radiogroup" aria-label="Тип операции">
-          {(['expense', 'income', 'saving'] as Kind[]).map(k => (
-            <button key={k} type="button" role="radio" aria-checked={kind === k} className={`seg seg-${k}`} onClick={() => switchKind(k)}>
+          {(['expense', 'income', 'transfer'] as Kind[]).map(k => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={kind === k}
+              className={`seg seg-${k}`}
+              onClick={() => {
+                setKind(k)
+                setError('')
+                setCategory('')
+                if (k === 'transfer' && toAccountId === accountId)
+                  setToAccountId(data.accounts.find(a => a.id !== accountId)?.id ?? '')
+              }}
+            >
               {KIND_LABEL[k]}
             </button>
           ))}
         </div>
-
-        {kind === 'saving' && (
-          <div className="segmented small" role="radiogroup" aria-label="Направление">
-            <button type="button" role="radio" aria-checked={!out} className="seg" onClick={() => setOut(false)}>В копилку</button>
-            <button type="button" role="radio" aria-checked={out} className="seg" onClick={() => setOut(true)}>Из копилки</button>
-          </div>
-        )}
 
         <label className="amount-field">
           <span className="sr-only">Сумма</span>
@@ -103,32 +140,86 @@ export function TxSheet({ store, tx, kind: kind0, jarId, withdraw, onClose }: Pr
             }}
             aria-invalid={!!error}
           />
-          <span className="amount-cur">{money(0, data.currency).replace(/[\d\s,.]/g, '')}</span>
+          <span className="amount-cur">{from ? symbolOf(data, from.currency) : ''}</span>
         </label>
 
-        <fieldset className="field">
-          <legend>{kind === 'saving' ? 'Копилка' : 'Категория'}</legend>
-          {kind === 'saving' && !data.jars.length
-            ? <input className="input" placeholder="Название копилки, например «Отпуск»" value={newJar} onChange={e => setNewJar(e.target.value)} />
-            : (
+        <AccountChips
+          data={data}
+          value={accountId}
+          label={kind === 'income' ? 'На счёт' : kind === 'transfer' ? 'Откуда' : 'Со счёта'}
+          onChange={(id) => {
+            setAccountId(id)
+            setToAmount(null)
+            if (id === toAccountId)
+              setToAccountId(data.accounts.find(a => a.id !== id)?.id ?? '')
+          }}
+        />
+        {left !== null && left < 0 && <p className="hint">На счёте станет {money(data, left, from!.currency)}</p>}
+
+        {kind === 'transfer'
+          ? (
+              <>
+                <AccountChips
+                  data={data}
+                  value={toAccountId}
+                  exclude={accountId}
+                  label="Куда"
+                  onChange={(id) => {
+                    setToAccountId(id)
+                    setToAmount(null)
+                  }}
+                />
+                {cross && (
+                  <div className="exchange">
+                    <label className="field">
+                      <span className="label">Придёт на «{to!.name}»</span>
+                      <span className="input-suffix">
+                        <input
+                          className="input"
+                          inputMode="decimal"
+                          value={toAmount ?? toInput(autoTo)}
+                          placeholder="0"
+                          onChange={e => setToAmount(e.target.value.replace(/[^\d.,\s]/g, ''))}
+                        />
+                        <span>{symbolOf(data, to!.currency)}</span>
+                      </span>
+                    </label>
+                    <p className="muted small">
+                      {value > 0 && toValue > 0
+                        ? `Курс обмена: 1 ${symbolOf(data, from!.currency)} = ${formatRate(toValue / value)} ${symbolOf(data, to!.currency)}`
+                        : `По вашему курсу: 1 ${symbolOf(data, from!.currency)} = ${formatRate(convert(data, 1, from!.currency, to!.currency))} ${symbolOf(data, to!.currency)}`}
+                      {toAmount !== null && (
+                        <>
+                          {' · '}
+                          <button type="button" className="link-btn" onClick={() => setToAmount(null)}>по курсу</button>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                )}
+              </>
+            )
+          : (
+              <fieldset className="field">
+                <legend>Категория</legend>
                 <div className="chips">
-                  {options.map(o => (
+                  {data.categories[kind].map(c => (
                     <button
-                      key={o.id}
+                      key={c}
                       type="button"
                       className="chip"
-                      aria-pressed={category === o.id}
+                      aria-pressed={category === c}
                       onClick={() => {
-                        setCategory(o.id)
+                        setCategory(c)
                         setError('')
                       }}
                     >
-                      {o.label}
+                      {c}
                     </button>
                   ))}
                 </div>
-              )}
-        </fieldset>
+              </fieldset>
+            )}
 
         <div className="row2">
           <label className="field">
