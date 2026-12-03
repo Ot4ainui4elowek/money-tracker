@@ -74,11 +74,11 @@ function CategoryGrid({ data, kind, usage, value, all, onAll, onNew, onChange }:
     if (sel)
       shown = [...shown.slice(0, LIMIT - 1), sel]
   }
-  const tile = 'flex min-w-0 flex-col items-center gap-1 rounded-md px-1 py-2 text-xs transition-colors active:bg-surface-2'
+  const tile = 'flex min-w-0 animate-fade flex-col items-center gap-1 rounded-md px-1 py-2 text-xs transition active:scale-95 active:bg-surface-2'
   return (
     <div role="radiogroup" aria-label="Категория" className="grid grid-cols-4 gap-1">
       {shown.map(c => (
-        <button key={c.id} type="button" role="radio" aria-checked={value === c.id} onClick={() => onChange(c.id)} className={cn(tile, 'aria-checked:bg-surface-2 aria-checked:font-medium')}>
+        <button key={c.id} type="button" role="radio" aria-checked={value === c.id} onClick={() => onChange(c.id)} className={cn(tile, 'aria-checked:bg-surface-2 aria-checked:font-medium *:first:transition-transform aria-checked:*:first:scale-110')}>
           <CategoryIcon data={data} id={c.id} />
           <span className="w-full truncate text-center">{c.name}</span>
         </button>

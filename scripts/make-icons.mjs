@@ -15,8 +15,8 @@ const targets = [
   { file: 'icon-192.png', size: 192, pad: 0, bg: 'transparent' },
   { file: 'icon-512.png', size: 512, pad: 0, bg: 'transparent' },
   // iOS и maskable: квадрат без прозрачности и скругления (ОС скругляет сама)
-  { file: 'apple-touch-icon.png', size: 180, pad: 0, bg: '#4f46e5', square: true },
-  { file: 'maskable-512.png', size: 512, pad: 0, bg: '#4f46e5', square: true },
+  { file: 'apple-touch-icon.png', size: 180, pad: 0, bg: '#1a1a19', square: true },
+  { file: 'maskable-512.png', size: 512, pad: 0, bg: '#1a1a19', square: true },
 ]
 
 const browser = await chromium.launch()

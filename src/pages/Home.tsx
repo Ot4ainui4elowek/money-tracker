@@ -131,7 +131,8 @@ export default function HomePage({ store, month, setMonth, view, setView, newTx 
 
       <MonthSwitch month={month} setMonth={setMonth} />
 
-      <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
+      {/* при смене месяца итоги плавно появляются заново */}
+      <section key={`hero-${month}`} className="flex animate-enter flex-col gap-4 rounded-lg border border-line bg-surface p-5">
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm text-muted">Итог месяца</p>
           <ViewSwitch data={data} view={view} setView={setView} />
@@ -162,7 +163,7 @@ export default function HomePage({ store, month, setMonth, view, setView, newTx 
         </dl>
       </section>
 
-      <section className="grid grid-cols-3 gap-2">
+      <section key={`stats-${month}`} className="grid animate-enter grid-cols-3 gap-2">
         {stats.map(st => (
           <button key={st.key} type="button" onClick={st.onClick} className="flex min-w-0 flex-col items-start gap-0.5 rounded-lg border border-line bg-surface p-3 text-left transition active:scale-98">
             <span className={cn('mb-1.5 grid size-8 place-items-center rounded-sm', statTone[st.key])}>{st.icon}</span>
@@ -172,7 +173,7 @@ export default function HomePage({ store, month, setMonth, view, setView, newTx 
         ))}
       </section>
 
-      <Card className={cardPad}>
+      <Card key={`donut-${month}`} className={cn(cardPad, 'animate-enter')}>
         <SectionTitle>Куда ушли деньги</SectionTitle>
         {s.cats.length ? <Donut items={s.cats} total={s.expense} fmt={fmt} /> : <Empty>В этом месяце расходов нет</Empty>}
       </Card>

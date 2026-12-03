@@ -33,7 +33,7 @@ type SheetState = { tx: Tx } | TxPreset | null
 
 function Fab({ onClick, className }: { onClick: () => void, className?: string }) {
   return (
-    <button type="button" aria-label="Добавить операцию" onClick={onClick} className={cn('grid place-items-center rounded-full bg-fg text-bg transition active:scale-95', className)}>
+    <button type="button" aria-label="Добавить операцию" onClick={onClick} className={cn('grid place-items-center rounded-full bg-fg text-bg transition active:scale-90 *:transition-transform *:duration-300 active:*:rotate-90', className)}>
       <IconPlus />
     </button>
   )
@@ -129,4 +129,4 @@ export function App() {
   )
 }
 
-const tabCls = 'flex h-full flex-col items-center justify-center gap-0.5 text-xs text-muted transition-colors current:font-medium current:text-fg'
+const tabCls = 'flex h-full flex-col items-center justify-center gap-0.5 text-xs text-muted transition active:scale-90 current:font-medium current:text-fg *:first:transition-transform *:first:duration-300 current:*:first:-translate-y-0.5'

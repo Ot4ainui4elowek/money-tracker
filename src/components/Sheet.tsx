@@ -1,7 +1,45 @@
 import type { ReactNode } from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { IconButton } from '../ui'
 import { IconClose } from './Icons'
+
+// Открытие и закрытие. Закрытие играет «призрак» — копия окна, оставленная на время анимации,
+// поэтому любое закрытие (крестик, фон, Esc, сохранение, удаление) выглядит одинаково плавно
+const OPEN = 'animate-sheet backdrop:animate-fade md:animate-pop'
+const CLOSE = 'animate-sheet-out backdrop:animate-fade-out md:animate-pop-out'
+
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** Уходящая копия окна: без обработчиков и фокуса, удаляется после анимации. */
+function playExit(d: HTMLDialogElement) {
+  if (reduceMotion() || !d.isConnected)
+    return
+  const ghost = d.cloneNode(true) as HTMLDialogElement
+  const scroll = d.firstElementChild?.scrollTop ?? 0
+  ghost.removeAttribute('open')
+  ghost.removeAttribute('id')
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.inert = true
+  ghost.className = ghost.className.replace(OPEN, CLOSE)
+  document.body.append(ghost)
+  try {
+    ghost.showModal()
+  }
+  catch {
+    ghost.remove()
+    return
+  }
+  if (ghost.firstElementChild)
+    ghost.firstElementChild.scrollTop = scroll
+  const remove = () => {
+    if (!ghost.isConnected)
+      return
+    ghost.close()
+    ghost.remove()
+  }
+  ghost.addEventListener('animationend', e => e.target === ghost && remove())
+  setTimeout(remove, 400)
+}
 
 /** Нижняя панель на телефоне / окно по центру на широком экране. Нативный <dialog>: фокус, Esc, доступность. */
 export function Sheet({ title, onClose, children }: { title: string, onClose: () => void, children: ReactNode }) {
@@ -15,8 +53,17 @@ export function Sheet({ title, onClose, children }: { title: string, onClose: ()
     root.classList.add('no-scroll')
     return () => {
       // вложенная панель не должна снимать блокировку прокрутки у внешней
-      if (!document.querySelector('dialog[open]'))
+      if (!document.querySelector('dialog[open]:not([aria-hidden])'))
         root.classList.remove('no-scroll')
+    }
+  }, [])
+
+  // Очистка layout-эффекта идёт до удаления узла из документа — успеваем снять копию
+  useLayoutEffect(() => {
+    const d = ref.current
+    return () => {
+      if (d)
+        playExit(d)
     }
   }, [])
 
@@ -24,7 +71,7 @@ export function Sheet({ title, onClose, children }: { title: string, onClose: ()
     <dialog
       ref={ref}
       aria-label={title}
-      className="m-0 mt-auto max-h-sheet w-full max-w-none animate-sheet rounded-t-lg border-t border-line bg-surface p-0 text-fg backdrop:animate-fade backdrop:bg-overlay md:m-auto md:max-w-xl md:animate-pop md:rounded-lg md:border"
+      className={`m-0 mt-auto max-h-sheet w-full max-w-none rounded-t-lg border-t border-line bg-surface p-0 text-fg backdrop:bg-overlay md:m-auto md:max-w-xl md:rounded-lg md:border ${OPEN}`}
       onCancel={(e) => {
         e.preventDefault()
         onClose()

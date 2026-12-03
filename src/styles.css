@@ -44,11 +44,19 @@
   --animate-sheet: sheet 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-pop: pop 0.18s ease-out;
   --animate-fade: fade 0.18s ease-out;
+  --animate-sheet-out: sheet-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+  --animate-pop-out: pop-out 0.15s ease-in forwards;
+  --animate-fade-out: fade-out 0.2s ease-in forwards;
+  --animate-ring: ring 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 
   @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
   @keyframes sheet { from { transform: translateY(100%); } }
   @keyframes pop { from { opacity: 0; transform: scale(0.97); } }
   @keyframes fade { from { opacity: 0; } }
+  @keyframes sheet-out { to { transform: translateY(100%); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(0.97); } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes ring { from { opacity: 0; transform: rotate(-60deg) scale(0.85); } }
 }
 
 /* Цвета категорий (проверены валидатором палитры для светлой и тёмной темы); задаются через var(), поэтому вне @theme */
@@ -92,6 +100,11 @@
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
 @utility pt-safe { padding-top: env(safe-area-inset-top, 0px); }
 @utility max-h-sheet { max-height: 92dvh; }
+/* бегунок сегмента: ширина одного варианта, сдвиг на номер выбранного (с учётом зазора 4px) */
+@utility seg-thumb {
+  width: calc((100% - 0.5rem - (var(--n) - 1) * 0.25rem) / var(--n));
+  transform: translateX(calc(var(--i) * (100% + 0.25rem)));
+}
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
@@ -105,6 +118,10 @@
   body { @apply min-h-dvh touch-pan-y overflow-x-clip overscroll-none; }
   button:not(:disabled) { @apply cursor-pointer; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-fg; }
+  /* Анимация — только украшение: при «уменьшить движение» всё мгновенно */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after, ::backdrop { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+  }
   /* 16px в полях: iOS не увеличивает страницу при фокусе */
   input, select { @apply text-base; }
   /* iOS: поле даты не должно быть шире контейнера */

@@ -2,7 +2,7 @@
  * Общие элементы интерфейса на Tailwind. Экраны собираются из них, а не из своих классов:
  * так отступы (сетка 4 px), скругления (sm / md / lg / full) и цвета везде одни.
  */
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, CSSProperties, HTMLAttributes, ReactNode } from 'react'
 
 export function cn(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ')
@@ -54,13 +54,13 @@ export function IconButton({ className, ...p }: ButtonHTMLAttributes<HTMLButtonE
 }
 
 export function LinkButton({ className, ...p }: ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" className={cn('h-8 px-1 text-sm font-medium text-fg underline decoration-line underline-offset-4', className)} {...p} />
+  return <button type="button" className={cn('h-8 px-1 text-sm font-medium text-fg underline decoration-line underline-offset-4 transition-colors hover:decoration-fg active:opacity-60', className)} {...p} />
 }
 
 // ---------- Выбор ----------
 
 /** Чип: выбор одного из многих (aria-pressed / aria-checked подсвечивают выбранный). */
-export const chipCls = 'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-sm transition-colors aria-checked:border-fg aria-checked:bg-fg aria-checked:text-bg aria-pressed:border-fg aria-pressed:bg-fg aria-pressed:text-bg'
+export const chipCls = 'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-sm transition active:scale-95 aria-checked:border-fg aria-checked:bg-fg aria-checked:text-bg aria-pressed:border-fg aria-pressed:bg-fg aria-pressed:text-bg'
 
 export function Chip({ className, ...p }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" className={cn(chipCls, className)} {...p} />
@@ -79,8 +79,11 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
   size?: 'sm' | 'md'
 }) {
   const tone = { income: 'aria-checked:text-income', expense: 'aria-checked:text-expense', saving: 'aria-checked:text-saving' }
+  const i = Math.max(0, options.findIndex(o => o.value === value))
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-md bg-surface-2 p-1">
+    <div role="radiogroup" aria-label={label} className="relative grid auto-cols-fr grid-flow-col gap-1 rounded-md bg-surface-2 p-1" style={{ '--n': options.length, '--i': i } as CSSProperties}>
+      {/* выбранный вариант подсвечивает «бегунок», он переезжает к новому выбору */}
+      <span aria-hidden="true" className="seg-thumb pointer-events-none absolute inset-y-1 left-1 rounded-sm bg-surface transition-transform duration-300 ease-out" />
       {options.map(o => (
         <button
           key={o.value}
@@ -89,7 +92,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'rounded-sm font-medium text-muted transition-colors aria-checked:bg-surface aria-checked:text-fg',
+            'relative rounded-sm font-medium text-muted transition-colors duration-300 active:scale-97 aria-checked:text-fg',
             size === 'sm' ? 'h-9 text-sm' : 'h-10',
             o.tone && tone[o.tone],
           )}
@@ -139,7 +142,7 @@ export function Check({ checked, onChange, children }: { checked: boolean, onCha
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {
-  return <p role="alert" className="text-sm font-medium text-expense">{children}</p>
+  return <p role="alert" className="animate-enter text-sm font-medium text-expense">{children}</p>
 }
 
 export function Muted({ children, className }: { children: ReactNode, className?: string }) {
@@ -161,7 +164,7 @@ export function Switch({ checked, onChange, children, hint }: { checked: boolean
       <input type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={e => onChange(e.target.checked)} />
       <span
         aria-hidden="true"
-        className="relative h-7 w-12 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-fg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-fg after:absolute after:top-0.5 after:left-0.5 after:size-6 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5"
+        className="relative h-7 w-12 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-fg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-fg after:absolute after:top-0.5 after:left-0.5 after:size-6 after:rounded-full after:bg-surface after:transition-transform after:duration-300 after:ease-out peer-checked:after:translate-x-5 active:after:scale-x-110"
       />
     </label>
   )

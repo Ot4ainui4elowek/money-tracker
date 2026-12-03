@@ -57,6 +57,7 @@ export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: numb
     <div className="flex flex-col items-center gap-4">
       <figure className="relative m-0 w-full max-w-md" aria-label={`Расходы за месяц: ${fmt(total)}`}>
         <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full overflow-visible" aria-hidden="true">
+          <g className="origin-center animate-ring transform-fill">
           <g transform={`rotate(-90 ${CX} ${CY})`}>
             <circle cx={CX} cy={CY} r={R} fill="none" strokeWidth="14" className="stroke-surface-2" />
             {total > 0 && parts.map((p) => {
@@ -78,6 +79,7 @@ export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: numb
               offset += len
               return el
             })}
+          </g>
           </g>
           {labels.map(({ p, right, x1, y1, x2, y2, y }) => {
             const xEnd = right ? CX + R + 28 : CX - R - 28
