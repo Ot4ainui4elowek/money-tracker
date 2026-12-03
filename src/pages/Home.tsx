@@ -4,10 +4,10 @@ import { Donut, MonthBars } from '../components/Charts'
 import { IconArrowDown, IconArrowUp, IconSavings, IconStar } from '../components/Icons'
 import { TxList } from '../components/TxList'
 import { categoryColor, colorFor, money } from '../format'
-import { balance, byCategory, convert, monthKey, savedIn, shiftMonth, sortTxs, sumKind, totalIn } from '../store'
+import { balance, byCategory, convert, monthKey, savedIn, shiftMonth, sortTxs, sumKind, todayISO, totalIn } from '../store'
 import { RecountSheet } from '../components/RecountSheet'
 import { Card, cardPad, cn, Empty, LinkButton, SectionTitle } from '../ui'
-import { MonthSwitch, Totals } from './shared'
+import { MonthSwitch, ViewSwitch } from './shared'
 
 const statTone = {
   income: 'bg-income/10 text-income',
@@ -43,13 +43,32 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
     }
   }, [data, monthTxs, view])
 
+  // Темп месяца: средний расход в день, прогноз до конца месяца, сравнение с прошлым месяцем на тот же день
+  const pace = useMemo(() => {
+    const today = todayISO()
+    const [y, m] = month.split('-').map(Number)
+    const days = new Date(y, m, 0).getDate()
+    const current = month === monthKey(today)
+    const future = month > monthKey(today)
+    const passed = future ? 0 : current ? Number(today.slice(8, 10)) : days
+    const prev = shiftMonth(month, -1)
+    const prevTxs = data.txs.filter(t => monthKey(t.date) === prev && (!current || Number(t.date.slice(8, 10)) <= passed))
+    const prevExpense = sumKind(data, prevTxs, 'expense', view)
+    return {
+      current,
+      perDay: passed ? s.expense / passed : 0,
+      forecast: current && passed ? (s.expense / passed) * days : 0,
+      change: prevExpense > 0 ? (s.expense - prevExpense) / prevExpense : null,
+      sameDay: current,
+    }
+  }, [data, month, view, s.expense])
+
   const bars = useMemo(() => Array.from({ length: 6 }, (_, i) => {
     const m = shiftMonth(month, i - 5)
     const txs = data.txs.filter(t => monthKey(t.date) === m)
     return { month: m, income: sumKind(data, txs, 'income', view), expense: sumKind(data, txs, 'expense', view) }
   }), [data, month, view])
 
-  const multi = new Set(data.accounts.map(a => a.currency)).size > 1
   const stats = [
     { key: 'income', label: 'Доходы', value: fmt(s.income), icon: <IconArrowDown />, onClick: () => newTx({ kind: 'income' }) },
     { key: 'expense', label: 'Расходы', value: fmt(s.expense), icon: <IconArrowUp />, onClick: () => newTx({ kind: 'expense' }) },
@@ -58,7 +77,6 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
 
   return (
     <>
-      <Totals data={data} view={view} setView={setView} total={fmt(s.free + s.stash)} free={fmt(s.free)} stash={fmt(s.stash)} note={multi} />
 
       {data.accounts.length > 0 && (
         <section>
@@ -70,7 +88,10 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
               </span>
             )}
           >
-            Счета
+            <span className="flex items-baseline gap-2">
+              Счета
+              <span className="text-sm font-normal text-muted tabular-nums">{fmt(s.free + s.stash)}</span>
+            </span>
           </SectionTitle>
           <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:-mx-6 md:px-6">
             {data.accounts.map((a) => {
@@ -98,12 +119,43 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
 
       <MonthSwitch month={month} setMonth={setMonth} />
 
+      <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted">Итог месяца</p>
+          <ViewSwitch data={data} view={view} setView={setView} />
+        </div>
+        <p className={cn('text-3xl font-semibold tracking-tight tabular-nums transition-colors', s.income - s.expense < 0 ? 'text-expense' : s.income - s.expense > 0 && 'text-income')} aria-live="polite">
+          {fmt(s.income - s.expense, true)}
+        </p>
+        <p className="-mt-3 text-sm text-muted">доходы минус расходы</p>
+        <dl className="flex flex-col text-sm">
+          <div className="flex items-baseline justify-between gap-3 border-t border-line py-2.5">
+            <dt className="text-muted">Тратите в среднем в день</dt>
+            <dd className="font-semibold whitespace-nowrap tabular-nums">{fmt(Math.round(pace.perDay))}</dd>
+          </div>
+          {pace.current && (
+            <div className="flex items-baseline justify-between gap-3 border-t border-line py-2.5">
+              <dt className="text-muted">Расходы к концу месяца, если так же</dt>
+              <dd className="font-semibold whitespace-nowrap tabular-nums">{`≈\u00A0${fmt(Math.round(pace.forecast))}`}</dd>
+            </div>
+          )}
+          {pace.change !== null && (
+            <div className="flex items-baseline justify-between gap-3 border-t border-line pt-2.5">
+              <dt className="text-muted">{pace.sameDay ? 'Расходы к прошлому месяцу на это число' : 'Расходы к прошлому месяцу'}</dt>
+              <dd className={cn('font-semibold whitespace-nowrap tabular-nums', pace.change > 0 ? 'text-expense' : 'text-income')}>
+                {`${pace.change > 0 ? '+' : '−'}${Math.abs(Math.round(pace.change * 100))}%`}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </section>
+
       <section className="grid grid-cols-3 gap-2">
         {stats.map(st => (
           <button key={st.key} type="button" onClick={st.onClick} className="flex min-w-0 flex-col items-start gap-0.5 rounded-lg border border-line bg-surface p-3 text-left transition active:scale-98">
             <span className={cn('mb-1.5 grid size-8 place-items-center rounded-sm', statTone[st.key])}>{st.icon}</span>
             <span className="text-xs text-muted">{st.label}</span>
-            <strong className="text-sm font-semibold break-all tabular-nums sm:text-base">{st.value}</strong>
+            <strong className="text-sm font-semibold break-words tabular-nums sm:text-base">{st.value}</strong>
           </button>
         ))}
       </section>
