@@ -37,6 +37,11 @@ function open(): Promise<IDBDatabase> {
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
     req.onblocked = () => reject(new Error('База занята другой вкладкой'))
+    // Safari иногда не отвечает на первое открытие базы — не ждём вечно
+    setTimeout(() => reject(new Error('IndexedDB не ответила')), 4000)
+  })
+  dbPromise.catch(() => {
+    dbPromise = null
   })
   return dbPromise
 }

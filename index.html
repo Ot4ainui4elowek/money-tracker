@@ -17,6 +17,20 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Вместо белого экрана показываем, что сломалось (если приложение не запустилось)
+      (function () {
+        function show(msg) {
+          var root = document.getElementById('root')
+          if (!root || root.childElementCount) return
+          root.innerHTML = '<div style="font:15px/1.5 system-ui;padding:24px;color:#1a1a19;background:#f5f5f4;min-height:100vh"><b>Приложение не запустилось</b><p>Пришлите этот текст разработчику:</p><pre style="white-space:pre-wrap;word-break:break-word"></pre><button onclick="location.reload()" style="font:inherit;padding:10px 16px">Обновить</button></div>'
+          root.querySelector('pre').textContent = msg + '\n\n' + navigator.userAgent
+        }
+        window.addEventListener('error', function (e) { show(String(e.message || (e.target && e.target.src) || e)) }, true)
+        window.addEventListener('unhandledrejection', function (e) { show(String(e.reason && (e.reason.stack || e.reason))) })
+        setTimeout(function () { show('Скрипт приложения не загрузился за 8 секунд') }, 8000)
+      })()
+    </script>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

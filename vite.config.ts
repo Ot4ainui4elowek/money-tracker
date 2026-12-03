@@ -30,5 +30,5 @@ function swManifest(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss(), swManifest()],
-  build: { target: 'es2022', cssMinify: true },
+  build: { target: ['es2020', 'safari14'], cssMinify: true },
 })
