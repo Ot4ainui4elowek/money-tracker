@@ -1,11 +1,11 @@
 import type { CSSProperties } from 'react'
 import type { Account, AccountView, Data } from '../store'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { colorVar, isColorKey, money, symbolOf } from '../format'
 import { iconOf } from '../icons'
 import { ACCOUNT_SIZES, accountFlows, balance, balanceSeries, convert, todayISO, viewOf } from '../store'
 import { cn } from '../ui'
-import { IconSavings, IconStar } from './Icons'
+import { IconEye, IconEyeOff, IconSavings, IconStar } from './Icons'
 
 const AMOUNT = { 'sm': 'text-base', 'md': 'text-lg', 'lg': 'text-2xl', 'xl': 'text-3xl', '2xl': 'text-4xl', '3xl': 'text-5xl' } as const
 const WEIGHT = { bold: 'font-semibold tracking-tight', light: 'font-light tracking-tight', mono: 'font-mono font-medium' } as const
@@ -79,14 +79,6 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
   const [revealed, setRevealed] = useState(false)
   const hidden = v.privacy && !revealed
 
-  // скрытую сумму показываем ненадолго
-  useEffect(() => {
-    if (!revealed)
-      return
-    const t = setTimeout(() => setRevealed(false), 10_000)
-    return () => clearTimeout(t)
-  }, [revealed])
-
   const today = todayISO()
   const monthStart = `${today.slice(0, 8)}01`
   const series = useMemo(() => (v.chart ? balanceSeries(data, a.id, monthStart, today) : []), [v.chart, data, a.id, monthStart, today])
@@ -153,19 +145,18 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
         </span>
       )}
       {v.chart && !hidden && series.length > 1 && <Spark points={series} solid={solid} colored={!!color} />}
-      {hidden && <span className={cn('text-xs', muted)}>нажмите, чтобы показать</span>}
     </>
   )
 
   return (
+    <div className={cn('relative flex min-w-0', v.wide && 'col-span-full')} style={color ? { '--c': color } as CSSProperties : undefined}>
     <button
       type="button"
-      onClick={() => (hidden ? setRevealed(true) : onClick?.())}
-      style={color ? { '--c': color } as CSSProperties : undefined}
+      onClick={onClick}
       className={cn(
-        'flex min-w-0 flex-col gap-0.5 rounded-lg border transition-[background-color,border-color,color,transform] duration-300 active:scale-98',
+        'flex w-full min-w-0 flex-col gap-0.5 rounded-lg border transition-[background-color,border-color,color,transform] duration-300 active:scale-98',
         row ? 'items-stretch text-left' : ALIGN[v.align],
-        v.wide && 'col-span-full',
+        v.privacy && (row || v.align !== 'end' ? 'pr-12' : 'pl-12'),
         big ? 'gap-1 p-4' : 'p-3.5',
         solid ? 'bg-(--c) text-on-color' : tint ? 'bg-(--c)/10' : v.bg === 'none' ? 'bg-transparent' : 'bg-surface',
         !v.border ? 'border-transparent' : solid ? 'border-(--c)' : tint ? 'border-(--c)/30' : 'border-line',
@@ -202,6 +193,23 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
                 {extras}
               </>
             )}
-    </button>
+      </button>
+      {/* глазик: показать или спрятать сумму, не открывая операцию */}
+      {v.privacy && (
+        <button
+          type="button"
+          onClick={() => setRevealed(!revealed)}
+          aria-label={revealed ? 'Скрыть сумму' : 'Показать сумму'}
+          aria-pressed={revealed}
+          className={cn(
+            'absolute top-2 grid size-8 place-items-center rounded-full transition active:scale-90 after:absolute after:-inset-1',
+            row || v.align !== 'end' ? 'right-2' : 'left-2',
+            solid ? 'bg-on-color/15 text-on-color' : 'bg-fg/10 text-muted hover:text-fg',
+          )}
+        >
+          {revealed ? <IconEyeOff /> : <IconEye />}
+        </button>
+      )}
+    </div>
   )
 }
