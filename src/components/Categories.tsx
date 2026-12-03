@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { categoryColor, colorFor } from '../format'
 import { guessIcon, ICON_GROUPS } from '../icons'
 import { uid } from '../store'
+import { Actions, Button, Card, cardPad, Chip, Chips, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle } from '../ui'
 import { CategoryIcon } from './CategoryIcon'
 import { Sheet } from './Sheet'
 
@@ -24,7 +25,7 @@ export function CategorySheet({ store, cat, onClose, onSaved }: { store: Store, 
   return (
     <Sheet title={isNew ? 'Новая категория' : 'Категория'} onClose={onClose}>
       <form
-        className="form"
+        className="flex flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault()
           const n = name.trim()
@@ -37,10 +38,9 @@ export function CategorySheet({ store, cat, onClose, onSaved }: { store: Store, 
           onClose()
         }}
       >
-        <label className="field">
-          <span className="label">Название</span>
+        <Field label="Название" hint={isNew ? undefined : `Новое имя и иконка появятся во всех операциях этой категории (${used}).`}>
           <input
-            className="input"
+            className={inputCls}
             autoFocus={isNew}
             maxLength={40}
             value={name}
@@ -55,21 +55,20 @@ export function CategorySheet({ store, cat, onClose, onSaved }: { store: Store, 
               }
             }}
           />
-          {!isNew && <span className="muted small">Новое имя и иконка появятся во всех операциях этой категории ({used}).</span>}
-        </label>
+        </Field>
 
-        <fieldset className="field">
-          <legend>Иконка</legend>
-          <div className="icon-picker" style={{ '--c': color } as CSSProperties}>
+        <fieldset className="flex min-w-0 flex-col">
+          <legend className="mb-2 text-sm text-muted">Иконка</legend>
+          <div className="-mx-1 flex max-h-80 flex-col gap-4 overflow-y-auto px-1 py-1" style={{ '--c': color } as CSSProperties}>
             {ICON_GROUPS.map(g => (
-              <div key={g.title} className="icon-group">
-                <span className="icon-group-title">{g.title}</span>
-                <div className="icon-grid">
+              <div key={g.title} className="flex flex-col gap-2">
+                <span className="text-xs font-medium text-muted">{g.title}</span>
+                <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-8">
                   {g.icons.map(({ key, label, Icon }) => (
                     <button
                       key={key}
                       type="button"
-                      className="icon-opt"
+                      className="grid aspect-square min-h-11 place-items-center rounded-md border border-transparent bg-surface-2 text-muted transition active:scale-95 aria-pressed:border-(--c)/40 aria-pressed:bg-(--c)/12 aria-pressed:text-(--c)"
                       aria-pressed={icon === key}
                       aria-label={label}
                       title={label}
@@ -87,31 +86,23 @@ export function CategorySheet({ store, cat, onClose, onSaved }: { store: Store, 
           </div>
         </fieldset>
 
-        {error && <p className="error" role="alert">{error}</p>}
-        <div className="form-actions sticky-actions">
-          <button type="submit" className="btn btn-primary">{isNew ? 'Создать' : 'Сохранить'}</button>
-        </div>
+        {error && <ErrorText>{error}</ErrorText>}
+        <Actions>
+          <Button type="submit" variant="primary">{isNew ? 'Создать' : 'Сохранить'}</Button>
+        </Actions>
 
         {!isNew && (
-          <div className="danger-zone">
+          <div className="flex flex-col gap-3 border-t border-line pt-5">
             {used > 0 && others.length > 0 && (
-              <label className="field">
-                <span className="label">
-                  Перед удалением перенести
-                  {' '}
-                  {used}
-                  {' '}
-                  операций в
-                </span>
-                <select className="input" value={moveTo} onChange={e => setMoveTo(e.target.value)}>
+              <Field label={`Перед удалением перенести ${used} операций в`}>
+                <select className={inputCls} value={moveTo} onChange={e => setMoveTo(e.target.value)}>
                   <option value="">— выберите категорию —</option>
                   {others.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
-              </label>
+              </Field>
             )}
-            <button
-              type="button"
-              className="btn btn-danger wide"
+            <Button
+              variant="danger"
               disabled={others.length === 0 || (used > 0 && !moveTo)}
               onClick={() => {
                 if (!confirm(used ? `Удалить «${cat.name}» и перенести операции?` : `Удалить «${cat.name}»?`))
@@ -125,7 +116,7 @@ export function CategorySheet({ store, cat, onClose, onSaved }: { store: Store, 
               }}
             >
               Удалить категорию
-            </button>
+            </Button>
           </div>
         )}
       </form>
@@ -144,22 +135,21 @@ export function CategoryEditor({ store, kind, title }: { store: Store, kind: 'ex
   }
 
   return (
-    <section className="card pad">
-      <h2 className="section-title row-between">
+    <Card className={cardPad}>
+      <SectionTitle action={<LinkButton onClick={() => setEditing({ id: uid(), name: '', kind, icon: 'tag' })}>Добавить</LinkButton>}>
         {title}
-        <button type="button" className="link-btn" onClick={() => setEditing({ id: uid(), name: '', kind, icon: 'tag' })}>+ Категория</button>
-      </h2>
-      <p className="muted small">Нажмите на категорию, чтобы поменять название или иконку — изменится во всех операциях.</p>
-      <div className="chips cat-chips">
+      </SectionTitle>
+      <Muted className="mb-3">Нажмите на категорию, чтобы поменять название или иконку — изменится во всех операциях.</Muted>
+      <Chips>
         {list.map(c => (
-          <button key={c.id} type="button" className="chip" onClick={() => setEditing(c)}>
+          <Chip key={c.id} onClick={() => setEditing(c)}>
             <CategoryIcon data={data} id={c.id} size="sm" />
             {c.name}
-            {counts.get(c.id) ? <span className="chip-sub">{counts.get(c.id)}</span> : null}
-          </button>
+            {counts.get(c.id) ? <span className="text-xs text-muted tabular-nums">{counts.get(c.id)}</span> : null}
+          </Chip>
         ))}
-      </div>
+      </Chips>
       {editing && <CategorySheet store={store} cat={editing} onClose={() => setEditing(null)} />}
-    </section>
+    </Card>
   )
 }

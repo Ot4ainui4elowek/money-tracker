@@ -1,0 +1,137 @@
+import type { PageProps } from './shared'
+import { useMemo } from 'react'
+import { Donut, MonthBars } from '../components/Charts'
+import { IconArrowDown, IconArrowUp, IconSavings, IconStar } from '../components/Icons'
+import { TxList } from '../components/TxList'
+import { categoryColor, colorFor, money } from '../format'
+import { balance, byCategory, convert, monthKey, savedIn, shiftMonth, sortTxs, sumKind, totalIn } from '../store'
+import { Card, cardPad, cn, Empty, SectionTitle } from '../ui'
+import { MonthSwitch, Totals } from './shared'
+
+const statTone = {
+  income: 'bg-income/10 text-income',
+  expense: 'bg-expense/10 text-expense',
+  saving: 'bg-saving/10 text-saving',
+}
+
+export default function HomePage({ store, month, setMonth, view, setView, openTx, newTx }: PageProps) {
+  const { data } = store
+  const fmt = (n: number, signed = false) => money(data, n, view, signed)
+
+  const monthTxs = useMemo(() => data.txs.filter(t => monthKey(t.date) === month), [data.txs, month])
+  const s = useMemo(() => {
+    const income = sumKind(data, monthTxs, 'income', view)
+    const expense = sumKind(data, monthTxs, 'expense', view)
+    // Цвета на кольце не повторяются: совпавший цвет заменяем первым свободным из палитры
+    const used = new Set<string>()
+    const cats = byCategory(data, monthTxs, 'expense', view).map((c, i) => {
+      let color = categoryColor(data, c.key)
+      for (let k = 0; used.has(color) && k < 12; k++) color = colorFor(c.key, i + k)
+      used.add(color)
+      return { ...c, color }
+    })
+    return {
+      income,
+      expense,
+      saved: savedIn(data, monthTxs, view),
+      free: totalIn(data, view, a => !a.savings),
+      stash: totalIn(data, view, a => a.savings),
+      cats,
+      recent: sortTxs(monthTxs).slice(0, 6),
+    }
+  }, [data, monthTxs, view])
+
+  const bars = useMemo(() => Array.from({ length: 6 }, (_, i) => {
+    const m = shiftMonth(month, i - 5)
+    const txs = data.txs.filter(t => monthKey(t.date) === m)
+    return { month: m, income: sumKind(data, txs, 'income', view), expense: sumKind(data, txs, 'expense', view) }
+  }), [data, month, view])
+
+  const multi = new Set(data.accounts.map(a => a.currency)).size > 1
+  const stats = [
+    { key: 'income', label: 'Доходы', value: fmt(s.income), icon: <IconArrowDown />, onClick: () => newTx({ kind: 'income' }) },
+    { key: 'expense', label: 'Расходы', value: fmt(s.expense), icon: <IconArrowUp />, onClick: () => newTx({ kind: 'expense' }) },
+    { key: 'saving', label: 'Отложено', value: fmt(s.saved, s.saved < 0), icon: <IconSavings size={18} />, onClick: () => newTx({ kind: 'transfer' }) },
+  ] as const
+
+  return (
+    <>
+      <Totals data={data} view={view} setView={setView} total={fmt(s.free + s.stash)} free={fmt(s.free)} stash={fmt(s.stash)} note={multi} />
+
+      {data.accounts.length > 0 && (
+        <section>
+          <SectionTitle action={<a href="#/accounts" className="text-sm font-medium underline decoration-line underline-offset-4">Все</a>}>Счета</SectionTitle>
+          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:-mx-6 md:px-6">
+            {data.accounts.map((a) => {
+              const b = balance(data, a.id)
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => newTx({ kind: 'expense', accountId: a.savings ? undefined : a.id })}
+                  className="flex w-40 shrink-0 flex-col items-start gap-0.5 rounded-lg border border-line bg-surface p-3.5 text-left transition active:scale-98"
+                >
+                  <span className="flex max-w-full items-center gap-1.5 truncate text-sm font-medium">
+                    {a.savings && <IconSavings />}
+                    <span className="truncate">{a.name}</span>
+                    {a.id === data.defaultAccountId && <IconStar />}
+                  </span>
+                  <strong className={cn('text-lg font-semibold tabular-nums', b < 0 ? 'text-expense' : a.savings && 'text-saving')}>{money(data, b, a.currency)}</strong>
+                  {a.currency !== view && <span className="text-xs text-muted tabular-nums">≈ {fmt(convert(data, b, a.currency, view))}</span>}
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      <MonthSwitch month={month} setMonth={setMonth} />
+
+      <section className="grid grid-cols-3 gap-2">
+        {stats.map(st => (
+          <button key={st.key} type="button" onClick={st.onClick} className="flex min-w-0 flex-col items-start gap-0.5 rounded-lg border border-line bg-surface p-3 text-left transition active:scale-98">
+            <span className={cn('mb-1.5 grid size-8 place-items-center rounded-sm', statTone[st.key])}>{st.icon}</span>
+            <span className="text-xs text-muted">{st.label}</span>
+            <strong className="text-sm font-semibold break-all tabular-nums sm:text-base">{st.value}</strong>
+          </button>
+        ))}
+      </section>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card className={cardPad}>
+          <SectionTitle>Куда ушли деньги</SectionTitle>
+          {s.cats.length ? <Donut items={s.cats} total={s.expense} fmt={fmt} /> : <Empty>В этом месяце расходов нет</Empty>}
+        </Card>
+        <Card className={cardPad}>
+          <SectionTitle
+            action={(
+              <span className="flex gap-3 text-xs font-normal text-muted">
+                <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-income" />доходы</span>
+                <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-expense" />расходы</span>
+              </span>
+            )}
+          >
+            За полгода
+          </SectionTitle>
+          <MonthBars months={bars} current={month} onPick={setMonth} />
+          {s.income > 0 && (
+            <p className="mt-3 text-sm text-muted">
+              Отложено
+              {' '}
+              <strong className="font-semibold text-saving">{Math.max(0, Math.round((s.saved / s.income) * 100))}%</strong>
+              {' '}
+              дохода за месяц
+            </p>
+          )}
+        </Card>
+      </div>
+
+      <section>
+        <SectionTitle action={monthTxs.length > s.recent.length ? <a href="#/history" className="text-sm font-medium underline decoration-line underline-offset-4">Все</a> : undefined}>
+          Последние операции
+        </SectionTitle>
+        <TxList txs={s.recent} data={data} view={view} onOpen={openTx} empty="Добавьте первую операцию кнопкой «+»" />
+      </section>
+    </>
+  )
+}

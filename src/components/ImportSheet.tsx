@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { formatRate } from '../format'
 import { applyImport, defaultTargets, parseSmartAccount } from '../import/smart-account'
 import { readXlsx } from '../import/xlsx'
+import { Actions, Button, Check, ErrorText, inputCls } from '../ui'
 import { IconUpload } from './Icons'
 import { Sheet } from './Sheet'
 
@@ -51,22 +52,22 @@ export function ImportSheet({ store, onClose }: { store: Store, onClose: () => v
     <Sheet title="Импорт из «Умного счёта»" onClose={onClose}>
       {done
         ? (
-            <div className="form">
-              <p className="import-done" role="status">{done}</p>
-              <button type="button" className="btn btn-primary" onClick={onClose}>Готово</button>
+            <div className="flex flex-col gap-5">
+              <p className="rounded-md bg-income/10 p-4 text-sm font-medium" role="status">{done}</p>
+              <Button variant="primary" onClick={onClose}>Готово</Button>
             </div>
           )
         : !plan
             ? (
-                <div className="form">
-                  <p className="muted">
+                <div className="flex flex-col gap-5">
+                  <p className="text-muted">
                     Сделайте в «Умном счёте» экспорт в Excel (файл .xlsx), сохраните его в «Файлы» и выберите здесь.
                     Файл читается прямо на телефоне и никуда не отправляется.
                   </p>
-                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => fileRef.current?.click()}>
+                  <Button variant="primary" disabled={busy} onClick={() => fileRef.current?.click()}>
                     <IconUpload />
                     {busy ? 'Читаю файл…' : 'Выбрать файл .xlsx'}
-                  </button>
+                  </Button>
                   <input
                     ref={fileRef}
                     type="file"
@@ -77,12 +78,12 @@ export function ImportSheet({ store, onClose }: { store: Store, onClose: () => v
                       e.target.value = ''
                     }}
                   />
-                  {error && <p className="error" role="alert">{error}</p>}
+                  {error && <ErrorText>{error}</ErrorText>}
                 </div>
               )
             : (
                 <form
-                  className="form"
+                  className="flex flex-col gap-5"
                   onSubmit={(e) => {
                     e.preventDefault()
                     const r = applyImport(data, plan, targets, fileRates, cleanup)
@@ -99,21 +100,21 @@ export function ImportSheet({ store, onClose }: { store: Store, onClose: () => v
                     setDone(`${parts.join(', ')}. В выгрузке нет начальных остатков — сверьте балансы счетов с «Умным счётом» и при необходимости задайте «Начальный остаток» в настройках счёта.`)
                   }}
                 >
-                  <div className="import-summary">
-                    <span>
-                      <strong>{plan.stats.expense}</strong>
-                      <span className="muted small">расходов</span>
+                  <div className="grid grid-cols-3 gap-2">
+                    <span className="flex flex-col items-center rounded-md bg-surface-2 px-2 py-3">
+                      <strong className="text-2xl font-semibold tabular-nums">{plan.stats.expense}</strong>
+                      <span className="text-sm text-muted">расходов</span>
                     </span>
-                    <span>
-                      <strong>{plan.stats.income}</strong>
-                      <span className="muted small">доходов</span>
+                    <span className="flex flex-col items-center rounded-md bg-surface-2 px-2 py-3">
+                      <strong className="text-2xl font-semibold tabular-nums">{plan.stats.income}</strong>
+                      <span className="text-sm text-muted">доходов</span>
                     </span>
-                    <span>
-                      <strong>{plan.stats.transfer}</strong>
-                      <span className="muted small">переводов</span>
+                    <span className="flex flex-col items-center rounded-md bg-surface-2 px-2 py-3">
+                      <strong className="text-2xl font-semibold tabular-nums">{plan.stats.transfer}</strong>
+                      <span className="text-sm text-muted">переводов</span>
                     </span>
                   </div>
-                  <p className="muted small">
+                  <p className="text-sm text-muted">
                     С
                     {' '}
                     {new Date(plan.from).toLocaleDateString('ru-RU')}
@@ -124,20 +125,20 @@ export function ImportSheet({ store, onClose }: { store: Store, onClose: () => v
                     . Повторный импорт того же файла не создаст дублей.
                   </p>
 
-                  <fieldset className="field">
-                    <legend>Счета из файла → куда записать</legend>
-                    <div className="map-list">
+                  <fieldset className="flex min-w-0 flex-col">
+                    <legend className="mb-2 text-sm text-muted">Счета из файла → куда записать</legend>
+                    <div className="flex flex-col gap-3">
                       {plan.accounts.map(a => (
-                        <label key={a.name} className="map-row">
-                          <span className="map-src">
+                        <label key={a.name} className="grid gap-1.5 sm:grid-cols-3 sm:items-center">
+                          <span className="flex flex-col">
                             <strong>{a.name}</strong>
-                            <span className="muted small">
+                            <span className="text-sm text-muted">
                               {a.currency}
                               {a.count ? ` · ${a.count} оп.` : ''}
                             </span>
                           </span>
                           <select
-                            className="input"
+                            className={`${inputCls} sm:col-span-2`}
                             value={encodeTarget(targets[a.name])}
                             onChange={e => setTargets({ ...targets, [a.name]: decodeTarget(e.target.value) })}
                           >
@@ -153,25 +154,23 @@ export function ImportSheet({ store, onClose }: { store: Store, onClose: () => v
                   </fieldset>
 
                   {rates.length > 0 && (
-                    <label className="check">
-                      <input type="checkbox" checked={fileRates} onChange={e => setFileRates(e.target.checked)} />
+                    <Check checked={fileRates} onChange={setFileRates}>
                       <span>
                         Взять курсы из файла:
                         {' '}
-                        <span className="muted">{rates.map(r => `1 $ = ${formatRate(Math.round(r.rate * 100) / 100)} ${r.code}`).join(', ')}</span>
+                        <span className="text-muted">{rates.map(r => `1 $ = ${formatRate(Math.round(r.rate * 100) / 100)} ${r.code}`).join(', ')}</span>
                       </span>
-                    </label>
+                    </Check>
                   )}
-                  <label className="check">
-                    <input type="checkbox" checked={cleanup} onChange={e => setCleanup(e.target.checked)} />
-                    <span>Убрать пустые счета и категории (например, стандартные, которыми вы не пользовались)</span>
-                  </label>
-                  <p className="muted small">Категории из файла добавятся в ваш список, их можно будет переименовать в настройках.</p>
+                  <Check checked={cleanup} onChange={setCleanup}>
+                    Убрать пустые счета и категории (например, стандартные, которыми вы не пользовались)
+                  </Check>
+                  <p className="text-sm text-muted">Категории из файла добавятся в ваш список, их можно будет переименовать в настройках.</p>
 
-                  <div className="form-actions">
-                    <button type="button" className="btn btn-ghost" onClick={() => setPlan(null)}>Другой файл</button>
-                    <button type="submit" className="btn btn-primary">Импортировать</button>
-                  </div>
+                  <Actions>
+                    <Button onClick={() => setPlan(null)}>Другой файл</Button>
+                    <Button type="submit" variant="primary">Импортировать</Button>
+                  </Actions>
                 </form>
               )}
     </Sheet>

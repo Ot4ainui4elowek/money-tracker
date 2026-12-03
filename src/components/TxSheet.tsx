@@ -1,10 +1,11 @@
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import type { Data, Kind, Store, Tx } from '../store'
 import { useState } from 'react'
 import { formatRate, money, parseAmount, symbolOf } from '../format'
 import { accountOf, balance, convert, todayISO, uid } from '../store'
-import { CategoryIcon } from './CategoryIcon'
+import { Actions, Button, Chip, Chips, ErrorText, Field, inputCls, LinkButton, Segmented, Suffix } from '../ui'
 import { CategorySheet } from './Categories'
+import { CategoryIcon } from './CategoryIcon'
 import { IconPlus, IconSavings } from './Icons'
 import { Sheet } from './Sheet'
 
@@ -23,21 +24,30 @@ interface Props extends TxPreset {
 }
 
 const toInput = (n: number) => (n ? String(Math.round(n * 100) / 100).replace('.', ',') : '')
+const onlyAmount = (s: string) => s.replace(/[^\d.,\s]/g, '')
+
+function Group({ label, children }: { label: string, children: ReactNode }) {
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-2 text-sm text-muted">{label}</legend>
+      {children}
+    </fieldset>
+  )
+}
 
 function AccountChips({ data, value, onChange, exclude, label }: { data: Data, value: string, onChange: (id: string) => void, exclude?: string, label: string }) {
   return (
-    <fieldset className="field">
-      <legend>{label}</legend>
-      <div className="chips">
+    <Group label={label}>
+      <Chips>
         {data.accounts.filter(a => a.id !== exclude).map(a => (
-          <button key={a.id} type="button" className="chip" aria-pressed={value === a.id} onClick={() => onChange(a.id)}>
+          <Chip key={a.id} aria-pressed={value === a.id} onClick={() => onChange(a.id)}>
             {a.savings && <IconSavings />}
             {a.name}
-            <span className="chip-sub">{money(data, balance(data, a.id), a.currency)}</span>
-          </button>
+            <span className="text-xs opacity-60 tabular-nums">{money(data, balance(data, a.id), a.currency)}</span>
+          </Chip>
         ))}
-      </div>
-    </fieldset>
+      </Chips>
+    </Group>
   )
 }
 
@@ -50,7 +60,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   const [accountId, setAccountId] = useState(tx?.accountId ?? acc0 ?? defaultAcc)
   const [toAccountId, setToAccountId] = useState(tx?.toAccountId ?? to0 ?? data.accounts.find(a => a.id !== (acc0 ?? defaultAcc))?.id ?? '')
   const [amount, setAmount] = useState(tx ? toInput(tx.amount) : '')
-  // Сумма зачисления при переводе между валютами: null — считаем по курсу, иначе введена вручную
+  // Сумма зачисления при переводе между валютами: null — по курсу, иначе введена вручную
   const [toAmount, setToAmount] = useState<string | null>(tx?.kind === 'transfer' && tx.toAmount !== tx.amount ? toInput(tx.toAmount ?? 0) : null)
   const [category, setCategory] = useState(tx?.category ?? '')
   const [date, setDate] = useState(tx?.date ?? todayISO())
@@ -69,8 +79,8 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   if (!data.accounts.length) {
     return (
       <Sheet title="Новая операция" onClose={onClose}>
-        <p className="empty">Сначала добавьте счёт в разделе «Счета».</p>
-        <a className="btn btn-primary wide" href="#/accounts" onClick={onClose}>К счетам</a>
+        <p className="mb-4 text-muted">Сначала добавьте счёт в разделе «Счета».</p>
+        <a className="inline-flex h-12 w-full items-center justify-center rounded-md bg-fg font-medium text-bg" href="#/accounts" onClick={onClose}>К счетам</a>
       </Sheet>
     )
   }
@@ -109,29 +119,25 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
 
   return (
     <Sheet title={tx ? 'Изменить операцию' : 'Новая операция'} onClose={onClose}>
-      <form className="form" onSubmit={submit}>
-        <div className="segmented" role="radiogroup" aria-label="Тип операции">
-          {(['expense', 'income', 'transfer'] as Kind[]).map(k => (
-            <button
-              key={k}
-              type="button"
-              role="radio"
-              aria-checked={kind === k}
-              className={`seg seg-${k}`}
-              onClick={() => {
-                setKind(k)
-                setError('')
-                setCategory('')
-                if (k === 'transfer' && toAccountId === accountId)
-                  setToAccountId(data.accounts.find(a => a.id !== accountId)?.id ?? '')
-              }}
-            >
-              {KIND_LABEL[k]}
-            </button>
-          ))}
-        </div>
+      <form className="flex flex-col gap-5" onSubmit={submit}>
+        <Segmented<Kind>
+          label="Тип операции"
+          value={kind}
+          onChange={(k) => {
+            setKind(k)
+            setError('')
+            setCategory('')
+            if (k === 'transfer' && toAccountId === accountId)
+              setToAccountId(data.accounts.find(a => a.id !== accountId)?.id ?? '')
+          }}
+          options={[
+            { value: 'expense', label: 'Расход', tone: 'expense' },
+            { value: 'income', label: 'Доход', tone: 'income' },
+            { value: 'transfer', label: 'Перевод', tone: 'saving' },
+          ]}
+        />
 
-        <label className="amount-field">
+        <label className="flex items-baseline justify-center gap-2 py-1">
           <span className="sr-only">Сумма</span>
           <input
             autoFocus
@@ -139,13 +145,14 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
             enterKeyHint="done"
             placeholder="0"
             value={amount}
+            aria-invalid={!!error}
             onChange={(e) => {
-              setAmount(e.target.value.replace(/[^\d.,\s]/g, ''))
+              setAmount(onlyAmount(e.target.value))
               setError('')
             }}
-            aria-invalid={!!error}
+            className="w-full max-w-60 bg-transparent text-right text-3xl font-semibold tabular-nums placeholder:text-line focus:outline-none"
           />
-          <span className="amount-cur">{from ? symbolOf(data, from.currency) : ''}</span>
+          <span className="text-2xl font-medium text-muted">{from ? symbolOf(data, from.currency) : ''}</span>
         </label>
 
         <AccountChips
@@ -159,7 +166,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
               setToAccountId(data.accounts.find(a => a.id !== id)?.id ?? '')
           }}
         />
-        {left !== null && left < 0 && <p className="hint">На счёте станет {money(data, left, from!.currency)}</p>}
+        {left !== null && left < 0 && <p className="-mt-3 text-sm text-expense">На счёте станет {money(data, left, from!.currency)}</p>}
 
         {kind === 'transfer'
           ? (
@@ -175,28 +182,26 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
                   }}
                 />
                 {cross && (
-                  <div className="exchange">
-                    <label className="field">
-                      <span className="label">Придёт на «{to!.name}»</span>
-                      <span className="input-suffix">
+                  <div className="flex flex-col gap-2 rounded-md bg-surface-2 p-3">
+                    <Field label={`Придёт на «${to!.name}»`}>
+                      <Suffix suffix={symbolOf(data, to!.currency)}>
                         <input
-                          className="input"
+                          className={`${inputCls} pr-14`}
                           inputMode="decimal"
-                          value={toAmount ?? toInput(autoTo)}
                           placeholder="0"
-                          onChange={e => setToAmount(e.target.value.replace(/[^\d.,\s]/g, ''))}
+                          value={toAmount ?? toInput(autoTo)}
+                          onChange={e => setToAmount(onlyAmount(e.target.value))}
                         />
-                        <span>{symbolOf(data, to!.currency)}</span>
-                      </span>
-                    </label>
-                    <p className="muted small">
+                      </Suffix>
+                    </Field>
+                    <p className="text-sm text-muted">
                       {value > 0 && toValue > 0
                         ? `Курс обмена: 1 ${symbolOf(data, from!.currency)} = ${formatRate(toValue / value)} ${symbolOf(data, to!.currency)}`
                         : `По вашему курсу: 1 ${symbolOf(data, from!.currency)} = ${formatRate(convert(data, 1, from!.currency, to!.currency))} ${symbolOf(data, to!.currency)}`}
                       {toAmount !== null && (
                         <>
                           {' · '}
-                          <button type="button" className="link-btn" onClick={() => setToAmount(null)}>по курсу</button>
+                          <LinkButton onClick={() => setToAmount(null)}>по курсу</LinkButton>
                         </>
                       )}
                     </p>
@@ -205,14 +210,11 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
               </>
             )
           : (
-              <fieldset className="field">
-                <legend>Категория</legend>
-                <div className="chips">
+              <Group label="Категория">
+                <Chips>
                   {data.categories.filter(c => c.kind === kind).map(c => (
-                    <button
+                    <Chip
                       key={c.id}
-                      type="button"
-                      className="chip"
                       aria-pressed={category === c.id}
                       onClick={() => {
                         setCategory(c.id)
@@ -221,34 +223,31 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
                     >
                       <CategoryIcon data={data} id={c.id} size="sm" />
                       {c.name}
-                    </button>
+                    </Chip>
                   ))}
-                  <button type="button" className="chip chip-add" onClick={() => setNewCat(true)}>
+                  <Chip className="border-dashed text-muted" onClick={() => setNewCat(true)}>
                     <IconPlus />
                     Новая
-                  </button>
-                </div>
-              </fieldset>
+                  </Chip>
+                </Chips>
+              </Group>
             )}
 
-        <div className="row2">
-          <label className="field">
-            <span className="label">Дата</span>
-            <input className="input" type="date" value={date} onChange={e => setDate(e.target.value)} required />
-          </label>
-          <label className="field">
-            <span className="label">Комментарий</span>
-            <input className="input" placeholder="Необязательно" value={note} onChange={e => setNote(e.target.value)} maxLength={120} />
-          </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Дата">
+            <input className={inputCls} type="date" value={date} onChange={e => setDate(e.target.value)} required />
+          </Field>
+          <Field label="Комментарий">
+            <input className={inputCls} placeholder="Необязательно" value={note} onChange={e => setNote(e.target.value)} maxLength={120} />
+          </Field>
         </div>
 
-        {error && <p className="error" role="alert">{error}</p>}
+        {error && <ErrorText>{error}</ErrorText>}
 
-        <div className="form-actions">
+        <Actions>
           {tx && (
-            <button
-              type="button"
-              className="btn btn-danger"
+            <Button
+              variant="danger"
               onClick={() => {
                 if (confirm('Удалить операцию?')) {
                   store.deleteTx(tx.id)
@@ -257,11 +256,12 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
               }}
             >
               Удалить
-            </button>
+            </Button>
           )}
-          <button type="submit" className={`btn btn-primary btn-${kind}`}>{tx ? 'Сохранить' : 'Добавить'}</button>
-        </div>
+          <Button type="submit" variant={kind}>{tx ? 'Сохранить' : 'Добавить'}</Button>
+        </Actions>
       </form>
+
       {newCat && kind !== 'transfer' && (
         <CategorySheet
           store={store}

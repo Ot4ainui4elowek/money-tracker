@@ -1,14 +1,23 @@
-import type { TxPreset } from './components/TxSheet'
-import type { Tx } from './store'
-import type { PageProps } from './pages'
-import type { Route } from './hooks'
 import type { ComponentType } from 'react'
-import { useState } from 'react'
+import type { TxPreset } from './components/TxSheet'
+import type { Route } from './hooks'
+import type { PageProps } from './pages/shared'
+import type { Tx } from './store'
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { IconHome, IconJar, IconList, IconPlus, IconSettings } from './components/Icons'
-import { TxSheet } from './components/TxSheet'
 import { useOnline, useRoute } from './hooks'
-import { AccountsPage, HistoryPage, HomePage, SettingsPage } from './pages'
+import HomePage from './pages/Home'
 import { monthKey, todayISO, useStore } from './store'
+import { cn } from './ui'
+
+// Обзор — в основном куске, остальные экраны и форма грузятся по требованию
+const pages: Record<Route, ComponentType<PageProps>> = {
+  home: HomePage,
+  history: lazy(() => import('./pages/History')),
+  accounts: lazy(() => import('./pages/Accounts')),
+  settings: lazy(() => import('./pages/Settings')),
+}
+const TxSheet = lazy(() => import('./components/TxSheet').then(m => ({ default: m.TxSheet })))
 
 const NAV: { id: Route, label: string, icon: ComponentType }[] = [
   { id: 'home', label: 'Обзор', icon: IconHome },
@@ -17,9 +26,17 @@ const NAV: { id: Route, label: string, icon: ComponentType }[] = [
   { id: 'settings', label: 'Настройки', icon: IconSettings },
 ]
 
-const TITLES: Record<Route, string> = { home: 'Копилка', history: 'История', accounts: 'Счета', settings: 'Настройки' }
+const TITLES: Record<Route, string> = { home: 'Обзор', history: 'История', accounts: 'Счета', settings: 'Настройки' }
 
 type SheetState = { tx: Tx } | TxPreset | null
+
+function Fab({ onClick, className }: { onClick: () => void, className?: string }) {
+  return (
+    <button type="button" aria-label="Добавить операцию" onClick={onClick} className={cn('grid place-items-center rounded-full bg-fg text-bg transition active:scale-95', className)}>
+      <IconPlus />
+    </button>
+  )
+}
 
 export function App() {
   const store = useStore()
@@ -28,25 +45,20 @@ export function App() {
   const [sheet, setSheet] = useState<SheetState>(null)
   const online = useOnline()
   const [viewState, setView] = useState<string | null>(null)
-  const view = viewState && store.data.currencies.some(c => c.code === viewState) ? viewState : store.data.mainCurrency
+  const { currencies, mainCurrency } = store.data
+  const view = viewState && currencies.some(c => c.code === viewState) ? viewState : mainCurrency
 
-  const props: PageProps = {
-    store,
-    month,
-    setMonth,
-    view,
-    setView,
-    openTx: tx => setSheet({ tx }),
-    newTx: opts => setSheet(opts),
-  }
+  const openTx = useCallback((tx: Tx) => setSheet({ tx }), [])
+  const newTx = useCallback((opts: TxPreset) => setSheet(opts), [])
+  const props: PageProps = useMemo(() => ({ store, month, setMonth, view, setView, openTx, newTx }), [store, month, view, openTx, newTx])
 
-  const Page = { home: HomePage, history: HistoryPage, accounts: AccountsPage, settings: SettingsPage }[route]
-  const navItems = NAV.map(n => (
+  const Page = pages[route]
+  const link = (n: typeof NAV[number], cls: string) => (
     <a
       key={n.id}
       href={n.id === 'home' ? '#/' : `#/${n.id}`}
-      className="nav-item"
       aria-current={route === n.id ? 'page' : undefined}
+      className={cls}
       onClick={(e) => {
         e.preventDefault()
         go(n.id)
@@ -55,35 +67,56 @@ export function App() {
       <n.icon />
       <span>{n.label}</span>
     </a>
-  ))
+  )
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <h1>{TITLES[route]}</h1>
-        {!online && <span className="badge" role="status">Без сети — всё работает</span>}
-      </header>
-
-      <main className="content" key={route}>
-        <Page {...props} />
-      </main>
-
-      <nav className="tabbar" aria-label="Разделы">
-        {navItems.slice(0, 2)}
-        <button type="button" className="fab" aria-label="Добавить операцию" onClick={() => setSheet({ kind: 'expense' })}>
+    <div className="min-h-dvh lg:pl-60">
+      {/* Боковое меню на широком экране */}
+      <nav aria-label="Разделы" className="fixed inset-y-0 left-0 hidden w-60 flex-col gap-1 border-r border-line bg-surface p-4 lg:flex">
+        <p className="mb-4 px-3 pt-2 text-lg font-semibold">Money Tracker</p>
+        {NAV.map(n => link(n, 'flex h-11 items-center gap-3 rounded-md px-3 text-muted transition-colors hover:bg-surface-2 current:bg-surface-2 current:font-medium current:text-fg'))}
+        <button type="button" onClick={() => setSheet({ kind: 'expense' })} className="mt-4 inline-flex h-12 items-center justify-center gap-2 rounded-md bg-fg font-medium text-bg transition active:scale-98">
           <IconPlus />
+          Операция
         </button>
-        {navItems.slice(2)}
       </nav>
 
-      {sheet && (
-        <TxSheet
-          key={'tx' in sheet ? sheet.tx.id : 'new'}
-          store={store}
-          {...sheet}
-          onClose={() => setSheet(null)}
-        />
+      <div className="pt-safe mx-auto flex w-full max-w-4xl flex-col px-4 md:px-6">
+        <header className="flex min-h-16 items-center justify-between gap-3 py-3">
+          <h1 className="text-2xl font-semibold tracking-tight">{TITLES[route]}</h1>
+          {!online && <span role="status" className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted">Без сети — всё работает</span>}
+        </header>
+
+        <main key={route} className="flex animate-enter flex-col gap-6 pb-32 lg:pb-12">
+          {store.loading
+            ? <div className="h-40 animate-pulse rounded-lg bg-surface-2" aria-label="Загрузка" />
+            : (
+                <Suspense fallback={<div className="h-40 animate-pulse rounded-lg bg-surface-2" aria-label="Загрузка" />}>
+                  <Page {...props} />
+                </Suspense>
+              )}
+          {store.error && <p role="alert" className="text-sm text-expense">{store.error}</p>}
+        </main>
+      </div>
+
+      {/* Нижняя панель на телефоне и планшете */}
+      <nav aria-label="Разделы" className="pb-safe fixed inset-x-0 bottom-0 border-t border-line bg-surface lg:hidden">
+        <div className="mx-auto grid h-16 max-w-xl grid-cols-5 items-center">
+          {NAV.slice(0, 2).map(n => link(n, tabCls))}
+          <div className="grid place-items-center">
+            <Fab className="size-12" onClick={() => setSheet({ kind: 'expense' })} />
+          </div>
+          {NAV.slice(2).map(n => link(n, tabCls))}
+        </div>
+      </nav>
+
+      {sheet && !store.loading && (
+        <Suspense fallback={null}>
+          <TxSheet key={'tx' in sheet ? sheet.tx.id : 'new'} store={store} {...sheet} onClose={() => setSheet(null)} />
+        </Suspense>
       )}
     </div>
   )
 }
+
+const tabCls = 'flex h-full flex-col items-center justify-center gap-0.5 text-xs text-muted transition-colors current:font-medium current:text-fg'

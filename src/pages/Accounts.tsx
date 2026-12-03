@@ -1,0 +1,188 @@
+import type { Account, Store } from '../store'
+import type { PageProps } from './shared'
+import { useState } from 'react'
+import { Progress } from '../components/Charts'
+import { IconStar } from '../components/Icons'
+import { Sheet } from '../components/Sheet'
+import { money, parseAmount, symbolOf } from '../format'
+import { balance, convert, totalIn, uid } from '../store'
+import { Actions, Button, Card, cardPad, Check, cn, Empty, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Segmented, Suffix } from '../ui'
+import { Totals } from './shared'
+
+interface AccountDraft { id?: string, name: string, currency: string, savings: boolean, target: string, initial: string, isDefault: boolean }
+
+function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountDraft, onClose: () => void }) {
+  const { data } = store
+  const [d, setD] = useState(draft)
+  const [error, setError] = useState('')
+  const used = d.id ? data.txs.some(t => t.accountId === d.id || t.toAccountId === d.id) : false
+  const set = (patch: Partial<AccountDraft>) => {
+    setD({ ...d, ...patch })
+    setError('')
+  }
+  const sym = symbolOf(data, d.currency)
+
+  return (
+    <Sheet title={d.id ? 'Счёт' : d.savings ? 'Новая копилка' : 'Новый счёт'} onClose={onClose}>
+      <form
+        className="flex flex-col gap-5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const name = d.name.trim()
+          if (!name)
+            return setError('Введите название')
+          const raw = d.initial.trim()
+          const initial = raw ? parseAmount(raw.replace(/^[−-]/, '')) * (/^[−-]/.test(raw) ? -1 : 1) : 0
+          if (!Number.isFinite(initial))
+            return setError('Проверьте начальный остаток')
+          const id = d.id ?? uid()
+          store.saveAccount({ id, name, currency: d.currency, savings: d.savings, target: d.savings ? Math.max(0, parseAmount(d.target) || 0) : 0, initial })
+          if (d.isDefault && !d.savings)
+            store.update(x => ({ ...x, defaultAccountId: id }))
+          onClose()
+        }}
+      >
+        <div className="flex flex-col gap-2">
+          <Segmented<'acc' | 'jar'>
+            label="Тип счёта"
+            value={d.savings ? 'jar' : 'acc'}
+            onChange={v => set({ savings: v === 'jar' })}
+            options={[{ value: 'acc', label: 'Счёт' }, { value: 'jar', label: 'Копилка', tone: 'saving' }]}
+          />
+          <Muted>{d.savings ? 'Отложенные деньги: не входят в «свободные», пополняются переводом.' : 'Кошелёк, карта, наличные — то, с чего вы тратите.'}</Muted>
+        </div>
+        <Field label="Название">
+          <input className={inputCls} autoFocus={!d.id} maxLength={40} value={d.name} onChange={e => set({ name: e.target.value })} placeholder={d.savings ? 'Например, «Отпуск»' : 'Например, «Карта» или «Наличные $»'} />
+        </Field>
+        <Field label="Валюта" hint={used ? 'По счёту уже есть операции, валюту не поменять.' : undefined}>
+          <select className={inputCls} value={d.currency} onChange={e => set({ currency: e.target.value })} disabled={used}>
+            {data.currencies.map(c => <option key={c.code} value={c.code}>{`${c.symbol} — ${c.name}`}</option>)}
+          </select>
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Начальный остаток">
+            <Suffix suffix={sym}>
+              <input className={cn(inputCls, 'pr-14')} inputMode="decimal" value={d.initial} onChange={e => set({ initial: e.target.value.replace(/[^\d.,\s−-]/g, '') })} placeholder="0" />
+            </Suffix>
+          </Field>
+          {d.savings && (
+            <Field label="Цель (необязательно)">
+              <Suffix suffix={sym}>
+                <input className={cn(inputCls, 'pr-14')} inputMode="decimal" value={d.target} onChange={e => set({ target: e.target.value.replace(/[^\d.,\s]/g, '') })} placeholder="Сколько накопить" />
+              </Suffix>
+            </Field>
+          )}
+        </div>
+        {!d.savings && <Check checked={d.isDefault} onChange={v => set({ isDefault: v })}>Тратить с этого счёта по умолчанию</Check>}
+        {error && <ErrorText>{error}</ErrorText>}
+        <Actions>
+          {d.id && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (confirm(used ? 'Удалить счёт вместе со всеми его операциями?' : 'Удалить счёт?')) {
+                  store.deleteAccount(d.id!)
+                  onClose()
+                }
+              }}
+            >
+              Удалить
+            </Button>
+          )}
+          <Button type="submit" variant="primary">Сохранить</Button>
+        </Actions>
+      </form>
+    </Sheet>
+  )
+}
+
+export default function AccountsPage({ store, view, setView, newTx }: PageProps) {
+  const { data } = store
+  const [draft, setDraft] = useState<AccountDraft | null>(null)
+  const regular = data.accounts.filter(a => !a.savings)
+  const savings = data.accounts.filter(a => a.savings)
+  const fmt = (n: number) => money(data, n, view)
+  const toInput = (n: number) => (n ? String(n).replace('.', ',') : '')
+  const free = totalIn(data, view, a => !a.savings)
+  const stash = totalIn(data, view, a => a.savings)
+
+  const create = (isSavings: boolean) => setDraft({ name: '', currency: data.mainCurrency, savings: isSavings, target: '', initial: '', isDefault: !isSavings && !regular.length })
+  const edit = (a: Account) => setDraft({ id: a.id, name: a.name, currency: a.currency, savings: a.savings, target: toInput(a.target), initial: toInput(a.initial), isDefault: a.id === data.defaultAccountId })
+  const defaultFrom = (cur: string) => (regular.find(a => a.id === data.defaultAccountId) ?? regular.find(a => a.currency === cur) ?? regular[0])?.id
+
+  const showBalance = (a: Account, b: number) => (
+    <span className="flex shrink-0 flex-col items-end">
+      <strong className={cn('text-lg font-semibold tabular-nums', b < 0 ? 'text-expense' : a.savings && 'text-saving')}>{money(data, b, a.currency)}</strong>
+      {a.currency !== view && <span className="text-xs text-muted tabular-nums">≈ {fmt(convert(data, b, a.currency, view))}</span>}
+    </span>
+  )
+
+  return (
+    <>
+      <Totals data={data} view={view} setView={setView} total={fmt(free + stash)} free={fmt(free)} stash={fmt(stash)} />
+
+      <section>
+        <SectionTitle action={<LinkButton onClick={() => create(false)}>Добавить</LinkButton>}>Счета</SectionTitle>
+        {!regular.length && <Empty>Добавьте счёт, с которого тратите: карта, наличные…</Empty>}
+        <div className="grid gap-3 md:grid-cols-2">
+          {regular.map((a) => {
+            const b = balance(data, a.id)
+            return (
+              <Card key={a.id} className={cn(cardPad, 'flex flex-col gap-4')}>
+                <div className="flex items-start justify-between gap-3">
+                  <button type="button" className="flex min-w-0 flex-col items-start text-left" onClick={() => edit(a)} aria-label={`Изменить счёт ${a.name}`}>
+                    <span className="flex max-w-full items-center gap-1.5 font-medium">
+                      <span className="truncate">{a.name}</span>
+                      {a.id === data.defaultAccountId && <span title="Счёт по умолчанию"><IconStar /></span>}
+                    </span>
+                    <span className="text-sm text-muted">{data.currencies.find(c => c.code === a.currency)?.name}</span>
+                  </button>
+                  {showBalance(a, b)}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button className="h-10 text-sm" onClick={() => newTx({ kind: 'expense', accountId: a.id })}>Потратить</Button>
+                  <Button className="h-10 text-sm" disabled={data.accounts.length < 2} onClick={() => newTx({ kind: 'transfer', accountId: a.id })}>Перевести</Button>
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle action={<LinkButton onClick={() => create(true)}>Добавить</LinkButton>}>Копилки</SectionTitle>
+        {!savings.length && <Empty>Создайте копилку: «Подушка», «Отпуск», «Ремонт»…</Empty>}
+        <div className="grid gap-3 md:grid-cols-2">
+          {savings.map((j) => {
+            const bal = balance(data, j.id)
+            const from = defaultFrom(j.currency)
+            return (
+              <Card key={j.id} className={cn(cardPad, 'flex flex-col gap-4')}>
+                <div className="flex items-start justify-between gap-3">
+                  <button type="button" className="min-w-0 truncate text-left font-medium" onClick={() => edit(j)}>{j.name}</button>
+                  {showBalance(j, bal)}
+                </div>
+                {j.target > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <Progress value={bal} max={j.target} />
+                    <Muted>
+                      {bal >= j.target
+                        ? 'Цель достигнута'
+                        : `Осталось ${money(data, j.target - bal, j.currency)} из ${money(data, j.target, j.currency)} · ${Math.floor((bal / j.target) * 100)}%`}
+                    </Muted>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="saving" className="h-10 text-sm" disabled={!from} onClick={() => newTx({ kind: 'transfer', accountId: from, toAccountId: j.id })}>Отложить</Button>
+                  <Button className="h-10 text-sm" disabled={bal <= 0 || !from} onClick={() => newTx({ kind: 'transfer', accountId: j.id, toAccountId: from })}>Забрать</Button>
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      </section>
+
+      {draft && <AccountSheet store={store} draft={draft} onClose={() => setDraft(null)} />}
+    </>
+  )
+}

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { clearLegacy, loadData, readLegacy, saveDiff } from './db'
 import { guessIcon, stripEmoji } from './icons'
 
 export type Kind = 'expense' | 'income' | 'transfer'
@@ -67,7 +68,6 @@ export interface Data {
   categories: Category[]
 }
 
-const KEY = 'money-tracker:v2'
 
 const DEFAULT_CATEGORY_NAMES: Record<'expense' | 'income', [string, string][]> = {
   expense: [['Продукты', 'shopping-cart'], ['Кафе', 'utensils'], ['Транспорт', 'bus'], ['Жильё', 'house'], ['Связь', 'phone'], ['Здоровье', 'heart-pulse'], ['Одежда', 'shirt'], ['Развлечения', 'popcorn'], ['Подарки', 'gift'], ['Другое', 'other']],
@@ -196,51 +196,86 @@ export function parseData(raw: unknown): Data {
   }
 }
 
-function load(): Data {
-  try {
-    const s = localStorage.getItem(KEY)
-    if (s)
-      return parseData(JSON.parse(s))
-  }
-  catch (e) {
-    console.error('Не удалось прочитать данные', e)
-  }
-  return emptyData()
-}
-
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
   return list.some(x => x.id === item.id) ? list.map(x => x.id === item.id ? item : x) : [...list, item]
 }
 
+/**
+ * Состояние приложения. Источник правды — память (React), IndexedDB — копия:
+ * после каждого изменения пишется только разница (см. db.ts), запись идёт в очереди и не блокирует интерфейс.
+ */
 export function useStore() {
-  const [data, setData] = useState<Data>(load)
+  const [data, setData] = useState<Data | null>(null)
+  const saved = useRef<Data | null>(null)
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  const channel = useRef<BroadcastChannel | null>(null)
+  const [error, setError] = useState('')
 
-  useEffect(() => {
+  // Загрузка: IndexedDB → иначе перенос из localStorage → иначе данные по умолчанию
+  const reload = useCallback(async (initial: boolean) => {
     try {
-      localStorage.setItem(KEY, JSON.stringify(data))
+      const raw = await loadData()
+      if (raw) {
+        const d = parseData(raw)
+        saved.current = d
+        setData(d)
+        return
+      }
+      if (!initial)
+        return
+      const legacy = readLegacy()
+      let d = emptyData()
+      if (legacy) {
+        try {
+          d = parseData(legacy)
+        }
+        catch {}
+      }
+      await saveDiff(null, d)
+      clearLegacy()
+      saved.current = d
+      setData(d)
     }
     catch (e) {
-      console.error('Не удалось сохранить данные', e)
+      console.error('IndexedDB недоступна', e)
+      setError('Хранилище браузера недоступно — данные не сохранятся после закрытия.')
+      setData(d => d ?? emptyData())
     }
+  }, [])
+
+  useEffect(() => {
+    reload(true)
+    navigator.storage?.persist?.().catch(() => {})
+    // Изменения из другой вкладки
+    if ('BroadcastChannel' in window) {
+      const ch = new BroadcastChannel('money-tracker')
+      ch.onmessage = () => reload(false)
+      channel.current = ch
+      return () => ch.close()
+    }
+  }, [reload])
+
+  // Запись разницы после каждого изменения
+  useEffect(() => {
+    if (!data || data === saved.current)
+      return
+    const prev = saved.current
+    saved.current = data
+    queue.current = queue.current
+      .then(() => saveDiff(prev, data))
+      .then(() => channel.current?.postMessage('changed'))
+      .catch((e) => {
+        console.error('Не удалось сохранить', e)
+        setError('Не удалось сохранить изменения в хранилище браузера.')
+      })
   }, [data])
 
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === KEY)
-        setData(load())
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
+  const update = useCallback((fn: (d: Data) => Data) => setData(d => (d ? fn(d) : d)), [])
 
-  useEffect(() => {
-    navigator.storage?.persist?.().catch(() => {})
-  }, [])
-
-  const update = useCallback((fn: (d: Data) => Data) => setData(fn), [])
-
-  return {
-    data,
+  return useMemo(() => ({
+    loading: !data,
+    error,
+    data: data ?? EMPTY,
     update,
     saveTx: (tx: Tx) => update(d => ({ ...d, txs: upsert(d.txs, tx) })),
     deleteTx: (id: string) => update(d => ({ ...d, txs: d.txs.filter(t => t.id !== id) })),
@@ -264,17 +299,20 @@ export function useStore() {
       return {
         ...d,
         currencies,
-        accounts: d.accounts.map(a => ({ ...a, currency: rename(a.currency) })),
+        accounts: oldCode && oldCode !== c.code ? d.accounts.map(a => (a.currency === oldCode ? { ...a, currency: c.code } : a)) : d.accounts,
         mainCurrency: rename(d.mainCurrency),
       }
     }),
     deleteCurrency: (code: string) => update(d => ({ ...d, currencies: d.currencies.filter(c => c.code !== code) })),
     saveCategory: (c: Category) => update(d => ({ ...d, categories: upsert(d.categories, c) })),
     deleteCategory: (id: string) => update(d => ({ ...d, categories: d.categories.filter(c => c.id !== id) })),
-    replace: setData,
+    replace: (d: Data) => setData(d),
     reset: () => setData(emptyData()),
-  }
+  }), [data, error, update])
 }
+
+/** Заглушка на время загрузки (интерфейс в это время не показывается). */
+const EMPTY: Data = { version: 3, currencies: [], accounts: [], mainCurrency: 'USD', defaultAccountId: '', txs: [], categories: [] }
 
 export type Store = ReturnType<typeof useStore>
 

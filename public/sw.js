@@ -1,18 +1,16 @@
 // Service worker: приложение открывается без сети и ставится на рабочий стол.
-// При изменении логики кэша поднимите VERSION.
-const VERSION = 'v1'
+// VERSION и ASSETS подставляет сборка (vite.config.ts): новая сборка = новый кэш.
+const VERSION = 'dev'
+const ASSETS = []
 const CACHE = `money-tracker-${VERSION}`
 const SCOPE = self.registration.scope
 const SHELL = ['', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png']
 
-// Файлы сборки (assets/index-<hash>.js/css) берём прямо из index.html,
-// чтобы приложение открывалось без сети уже после первого визита.
+// Все файлы сборки (включая экраны, которые грузятся по требованию) кладём в кэш сразу,
+// чтобы приложение целиком работало без сети уже после первого визита.
 async function precache() {
   const cache = await caches.open(CACHE)
-  await cache.addAll(SHELL.map(p => new URL(p, SCOPE).toString()))
-  const html = await (await cache.match(new URL('index.html', SCOPE).toString())).text()
-  const assets = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map(m => new URL(m[1], SCOPE).toString())
-  await cache.addAll(assets)
+  await cache.addAll([...SHELL, ...ASSETS].map(p => new URL(p, SCOPE).toString()))
 }
 
 self.addEventListener('install', (event) => {

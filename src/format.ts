@@ -63,12 +63,13 @@ export function parseAmount(s: string): number {
 export function categoryColor(data: Data, id: string): string {
   const c = data.categories.find(x => x.id === id)
   if (!c)
-    return '#94a3b8'
+    return '#8a8a85'
   return colorFor(id, data.categories.filter(x => x.kind === c.kind).indexOf(c))
 }
 
 /** Устойчивый цвет по строке. */
-const PALETTE = ['#6366f1', '#f97316', '#14b8a6', '#ec4899', '#eab308', '#0ea5e9', '#8b5cf6', '#ef4444', '#64748b']
+// Приглушённые тона одной светлоты: читаются и на светлой, и на тёмной теме
+const PALETTE = ['#4f6bd8', '#d07a2d', '#2f9c8f', '#b5527f', '#b0912a', '#6b8e3d', '#7a5bc7', '#3e8fb8', '#8a6e5a', '#6b7280']
 export function colorFor(name: string, index?: number): string {
   if (index !== undefined)
     return PALETTE[index % PALETTE.length]
