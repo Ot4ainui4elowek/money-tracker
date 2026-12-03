@@ -3,13 +3,16 @@ import type { Currency, Store } from '../store'
 import type { PageProps } from './shared'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { CategoryEditor } from '../components/Categories'
-import { IconArrowDown, IconArrowUp, IconChevronRight, IconCoins, IconDatabase, IconDownload, IconPhone, IconShare, IconSheet, IconTrash, IconUpload } from '../components/Icons'
+import { IconArrowDown, IconArrowUp, IconChevronRight, IconCloud, IconCoins, IconDatabase, IconDownload, IconPhone, IconShare, IconSheet, IconTrash, IconUpload } from '../components/Icons'
+import { markBackup } from '../backup'
 import { useConfirm } from '../components/Confirm'
 import { Sheet } from '../components/Sheet'
 import { dateTitle, formatRate } from '../format'
 import { useInstall } from '../hooks'
 import { EPOCH, parseData, todayISO } from '../store'
+import { useSync } from '../sync/engine'
 import { isSettingsPage, SETTINGS_PAGES } from './settingsPages'
+import { SyncPage } from './SyncPage'
 import { Actions, Button, Card, cardPad, cn, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Suffix } from '../ui'
 
 // Разбор xlsx нужен редко — грузим отдельным куском
@@ -239,6 +242,7 @@ function DataPage({ store }: { store: Store }) {
     if (navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: name })
+        markBackup()
         return
       }
       catch (e) {
@@ -251,6 +255,7 @@ function DataPage({ store }: { store: Store }) {
     a.href = url
     a.download = name
     a.click()
+    markBackup()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
@@ -276,8 +281,8 @@ function DataPage({ store }: { store: Store }) {
       <Card className={cn(cardPad, 'flex flex-col gap-3')}>
         <h2 className="text-base font-semibold">Копия в файле</h2>
         <Muted>
-          Всё хранится только в этом браузере (IndexedDB), на сервер ничего не отправляется.
-          Чтобы перенести данные на другое устройство или сделать резервную копию — сохраните файл и загрузите его там.
+          Файл с данными можно сохранить в «Файлы», облако или отправить себе — и загрузить на другом устройстве.
+          Без синхронизации это единственная копия вне браузера.
         </Muted>
         <div className="grid gap-2 sm:grid-cols-2">
           <Button onClick={exportData}>
@@ -317,6 +322,8 @@ export default function SettingsPage({ store, setView, sub }: PageProps) {
   const [importing, setImporting] = useState(false)
   const page = isSettingsPage(sub) ? sub : null
   const main = data.currencies.find(c => c.code === data.mainCurrency)
+  const sync = useSync()
+  const syncValue = sync.phase === 'ready' ? (sync.error ? 'Ошибка' : 'Вкл') : sync.phase === 'off' ? undefined : 'Выкл'
   const count = (k: 'expense' | 'income') => data.categories.filter(c => c.kind === k).length
 
   if (page === 'install')
@@ -327,6 +334,8 @@ export default function SettingsPage({ store, setView, sub }: PageProps) {
     return <CategoryEditor store={store} kind={page} title="Все категории" />
   if (page === 'data')
     return <DataPage store={store} />
+  if (page === 'sync')
+    return <SyncPage store={store} />
 
   const href = (p: keyof typeof SETTINGS_PAGES) => `#/settings/${p}`
   return (
@@ -343,6 +352,7 @@ export default function SettingsPage({ store, setView, sub }: PageProps) {
       </Menu>
       <Menu>
         <MenuRow icon={<IconSheet />} title="Импорт из «Умного счёта»" onClick={() => setImporting(true)} />
+        <MenuRow icon={<IconCloud />} title={SETTINGS_PAGES.sync} value={syncValue} href={href('sync')} />
         <MenuRow icon={<IconDatabase />} title={SETTINGS_PAGES.data} href={href('data')} />
       </Menu>
 

@@ -5,7 +5,7 @@
 import type { Data } from './store'
 
 const DB_NAME = 'money-tracker'
-const DB_VERSION = 1
+const DB_VERSION = 2
 const LEGACY_KEY = 'money-tracker:v2'
 
 type Coll = 'currencies' | 'accounts' | 'categories' | 'txs'
@@ -33,6 +33,9 @@ function open(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('meta'))
         db.createObjectStore('meta', { keyPath: 'key' })
+      // v2: служебные значения (состояние синхронизации, ключ шифрования)
+      if (!db.objectStoreNames.contains('kv'))
+        db.createObjectStore('kv')
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -149,4 +152,23 @@ export function clearLegacy() {
     localStorage.removeItem(LEGACY_KEY)
   }
   catch {}
+}
+
+/** Служебное значение по ключу (не входит в данные приложения и в резервную копию). */
+export async function kvGet<T>(key: string): Promise<T | undefined> {
+  const db = await open()
+  return new Promise((resolve, reject) => {
+    const r = db.transaction('kv', 'readonly').objectStore('kv').get(key)
+    r.onsuccess = () => resolve(r.result as T | undefined)
+    r.onerror = () => reject(r.error)
+  })
+}
+
+export async function kvSet(key: string, value: unknown): Promise<void> {
+  const db = await open()
+  const tx = db.transaction('kv', 'readwrite')
+  if (value === undefined)
+    tx.objectStore('kv').delete(key)
+  else tx.objectStore('kv').put(value, key)
+  await done(tx)
 }

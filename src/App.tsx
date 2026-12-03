@@ -3,12 +3,13 @@ import type { TxPreset } from './components/TxSheet'
 import type { Route } from './hooks'
 import type { PageProps } from './pages/shared'
 import type { Tx } from './store'
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { IconChevronLeft, IconHome, IconJar, IconList, IconPlus, IconSettings } from './components/Icons'
 import { useOnline, useRoute } from './hooks'
 import HomePage from './pages/Home'
 import { isSettingsPage, SETTINGS_PAGES } from './pages/settingsPages'
 import { monthKey, todayISO, useStore } from './store'
+import { attach, notifyChange } from './sync/engine'
 import { cn } from './ui'
 
 // Обзор — в основном куске, остальные экраны и форма грузятся по требованию
@@ -48,6 +49,20 @@ export function App() {
   const [viewState, setView] = useState<string | null>(null)
   const { currencies, mainCurrency } = store.data
   const view = viewState && currencies.some(c => c.code === viewState) ? viewState : mainCurrency
+
+  // Синхронизация читает и меняет данные через ссылку на последнее состояние
+  const storeRef = useRef(store)
+  useLayoutEffect(() => {
+    storeRef.current = store
+  })
+  useEffect(() => attach({
+    get: () => (storeRef.current.loading ? null : storeRef.current.data),
+    apply: fn => storeRef.current.update(fn),
+  }), [])
+  useEffect(() => {
+    if (!store.loading)
+      notifyChange()
+  }, [store.data, store.loading])
 
   const openTx = useCallback((tx: Tx) => setSheet({ tx }), [])
   const newTx = useCallback((opts: TxPreset) => setSheet(opts), [])

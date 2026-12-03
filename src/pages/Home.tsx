@@ -2,11 +2,13 @@ import type { CSSProperties } from 'react'
 import type { PageProps } from './shared'
 import { useMemo, useState } from 'react'
 import { Donut } from '../components/Charts'
-import { IconArrowDown, IconArrowUp, IconSavings, IconStar } from '../components/Icons'
+import { backupDue, markBackup } from '../backup'
+import { IconArrowDown, IconArrowUp, IconBell, IconSavings, IconStar } from '../components/Icons'
 import { categoryColor, colorFor, colorVar, hasOwnColor, money } from '../format'
 import { balance, byCategory, inStats, convert, monthKey, savedIn, shiftMonth, sumKind, todayISO, totalIn } from '../store'
 import { RecountSheet } from '../components/RecountSheet'
 import { Card, cardPad, cn, Empty, LinkButton, SectionTitle } from '../ui'
+import { useSync } from '../sync/engine'
 import { MonthSwitch, ViewSwitch } from './shared'
 
 const statTone = {
@@ -81,6 +83,7 @@ export default function HomePage({ store, month, setMonth, view, setView, newTx 
 
   return (
     <>
+      <BackupReminder store={store} />
       {data.accounts.length > 0 && (
         <section>
           <SectionTitle
@@ -180,5 +183,40 @@ export default function HomePage({ store, month, setMonth, view, setView, newTx 
 
       {recount && <RecountSheet store={store} view={view} onClose={() => setRecount(false)} />}
     </>
+  )
+}
+
+/** Данные только в этом браузере и давно не копировались — мягко напоминаем. */
+function BackupReminder({ store }: Pick<PageProps, 'store'>) {
+  const sync = useSync()
+  const [due, setDue] = useState(() => backupDue(store.data))
+  if (!due || sync.phase === 'ready' || sync.phase === 'loading')
+    return null
+  const canSync = sync.phase !== 'off'
+  return (
+    <Card role="status" className={cn(cardPad, 'flex animate-enter gap-3')}>
+      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-surface-2"><IconBell /></span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <p className="font-medium">Сделайте резервную копию</p>
+        <p className="text-sm text-muted">
+          {canSync
+            ? 'Данные хранятся только в этом браузере. Включите синхронизацию или сохраните копию в файл.'
+            : 'Данные хранятся только в этом браузере. Сохраните копию в файл — на случай, если приложение удалят.'}
+        </p>
+        <div className="flex flex-wrap gap-4">
+          <a href={canSync ? '#/settings/sync' : '#/settings/data'} className="flex h-8 items-center text-sm font-medium underline decoration-line underline-offset-4">
+            {canSync ? 'Включить синхронизацию' : 'Сохранить копию'}
+          </a>
+          <LinkButton
+            onClick={() => {
+              markBackup()
+              setDue(false)
+            }}
+          >
+            Напомнить через неделю
+          </LinkButton>
+        </div>
+      </div>
+    </Card>
   )
 }

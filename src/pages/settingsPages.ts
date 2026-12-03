@@ -4,6 +4,7 @@ export const SETTINGS_PAGES = {
   currencies: 'Валюты и курсы',
   expense: 'Категории расходов',
   income: 'Категории доходов',
+  sync: 'Синхронизация',
   data: 'Резервная копия',
 } as const
 
