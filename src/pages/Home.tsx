@@ -100,7 +100,7 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
               <span className="text-sm font-normal text-muted tabular-nums">{fmt(s.free + s.stash)}</span>
             </span>
           </SectionTitle>
-          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:-mx-6 md:px-6">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {data.accounts.map((a) => {
               const b = balance(data, a.id)
               return (
@@ -108,7 +108,7 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
                   key={a.id}
                   type="button"
                   onClick={() => newTx({ kind: 'expense', accountId: a.savings ? undefined : a.id })}
-                  className="flex w-40 shrink-0 flex-col items-start gap-0.5 rounded-lg border border-line bg-surface p-3.5 text-left transition active:scale-98"
+                  className="flex min-w-0 flex-col items-start gap-0.5 rounded-lg border border-line bg-surface p-3.5 text-left transition active:scale-98"
                 >
                   <span className="flex max-w-full items-center gap-1.5 truncate text-sm font-medium">
                     {a.savings && <IconSavings />}

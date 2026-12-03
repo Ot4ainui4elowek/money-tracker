@@ -66,17 +66,8 @@ export function Chip({ className, ...p }: ButtonHTMLAttributes<HTMLButtonElement
   return <button type="button" className={cn(chipCls, className)} {...p} />
 }
 
-export function Chips({ className, scroll, ...p }: HTMLAttributes<HTMLDivElement> & { scroll?: boolean }) {
-  return (
-    <div
-      className={cn(
-        'flex gap-2',
-        scroll ? 'no-scrollbar -mx-4 flex-nowrap overflow-x-auto px-4 md:-mx-6 md:px-6' : 'flex-wrap',
-        className,
-      )}
-      {...p}
-    />
-  )
+export function Chips({ className, ...p }: HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn('flex flex-wrap gap-2', className)} {...p} />
 }
 
 /** Сегмент из 2–4 вариантов. */

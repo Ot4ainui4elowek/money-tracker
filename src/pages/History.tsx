@@ -3,7 +3,7 @@ import type { PageProps } from './shared'
 import { useMemo, useState } from 'react'
 import { TxList } from '../components/TxList'
 import { accountOf, categoryName, monthKey, sortTxs } from '../store'
-import { Chip, Chips, inputCls } from '../ui'
+import { Chip, Chips, inputCls, Segmented } from '../ui'
 import { MonthSwitch } from './shared'
 
 const FILTERS: { id: Kind | 'all', label: string }[] = [
@@ -38,11 +38,9 @@ export default function HistoryPage({ store, month, setMonth, view, openTx }: Pa
       {!q && <MonthSwitch month={month} setMonth={setMonth} />}
       <input className={inputCls} type="search" placeholder="Поиск по всем месяцам" value={query} onChange={e => setQuery(e.target.value)} aria-label="Поиск операций" />
       <div className="flex flex-col gap-2">
-        <Chips scroll role="radiogroup" aria-label="Тип операций">
-          {FILTERS.map(f => <Chip key={f.id} role="radio" aria-checked={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</Chip>)}
-        </Chips>
+        <Segmented<Kind | 'all'> label="Тип операций" size="sm" value={filter} onChange={setFilter} options={FILTERS.map(f => ({ value: f.id, label: f.label }))} />
         {data.accounts.length > 1 && (
-          <Chips scroll role="radiogroup" aria-label="Счёт">
+          <Chips role="radiogroup" aria-label="Счёт">
             <Chip role="radio" aria-checked={!acc} onClick={() => setAcc('')}>Все счета</Chip>
             {data.accounts.map(a => <Chip key={a.id} role="radio" aria-checked={acc === a.id} onClick={() => setAcc(a.id)}>{a.name}</Chip>)}
           </Chips>
