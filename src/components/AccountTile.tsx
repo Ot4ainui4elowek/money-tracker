@@ -117,13 +117,14 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
     </strong>
   )
 
-  const approx = a.currency !== view && !hidden && (
-    <span className={cn('tabular-nums', muted, big ? 'text-sm' : 'text-xs')}>{`≈ ${amount(data, convert(data, b, a.currency, view), view, v.round)}`}</span>
+  // Скрытые строки остаются в разметке невидимыми, чтобы плитка не меняла размер при нажатии на глазик
+  const approx = a.currency !== view && (
+    <span className={cn('tabular-nums', muted, big ? 'text-sm' : 'text-xs', hidden && 'invisible')} aria-hidden={hidden || undefined}>{`≈ ${amount(data, convert(data, b, a.currency, view), view, v.round)}`}</span>
   )
 
   const extras = (
-    <>
-      {goal && !hidden && (
+    <span className={cn('contents', hidden && 'invisible')} aria-hidden={hidden || undefined}>
+      {goal && (
         <span className="mt-1 flex w-full flex-col gap-1">
           <span className={cn('block h-1.5 w-full overflow-hidden rounded-full', solid ? 'bg-on-color/25' : 'bg-fg/10')} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Прогресс к цели">
             <span className={cn('block h-full rounded-full transition-all duration-500', solid ? 'bg-on-color' : color ? 'bg-(--c)' : 'bg-saving')} style={{ width: `${pct}%` }} />
@@ -131,7 +132,7 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
           <span className={cn('text-xs tabular-nums', muted)}>{`${Math.round(pct)}% из ${amount(data, a.target, a.currency, v.round)}`}</span>
         </span>
       )}
-      {flows && !hidden && (
+      {flows && (
         <span className={cn('flex flex-wrap gap-x-2 text-xs tabular-nums', muted, row || v.align === 'start' ? 'justify-start' : v.align === 'center' ? 'justify-center' : 'justify-end')}>
           {flows.inc === 0 && flows.out === 0
             ? `без движений за ${monthName}`
@@ -144,8 +145,8 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
               )}
         </span>
       )}
-      {v.chart && !hidden && series.length > 1 && <Spark points={series} solid={solid} colored={!!color} />}
-    </>
+      {v.chart && series.length > 1 && <Spark points={series} solid={solid} colored={!!color} />}
+    </span>
   )
 
   return (
