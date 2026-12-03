@@ -315,6 +315,9 @@ export function useStore() {
 
 export const RECOUNT_CATEGORY = { expense: 'recount-expense', income: 'recount-income' } as const
 
+/** Операция создана пересчётом денег */
+export const isRecount = (t: Tx) => t.kind !== 'transfer' && t.category === RECOUNT_CATEGORY[t.kind]
+
 /**
  * Пересчёт денег. actual — сколько на самом деле на каждом счёте (в валюте счёта).
  * Недостача становится расходом, излишек — доходом в категории «Пересчёт» (категорию можно переименовать).

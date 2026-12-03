@@ -4,10 +4,12 @@ import { Donut, MonthBars } from '../components/Charts'
 import { IconArrowDown, IconArrowUp, IconSavings, IconStar } from '../components/Icons'
 import { TxList } from '../components/TxList'
 import { categoryColor, colorFor, money } from '../format'
-import { balance, byCategory, convert, monthKey, savedIn, shiftMonth, sortTxs, sumKind, todayISO, totalIn } from '../store'
+import { balance, byCategory, isRecount, convert, monthKey, savedIn, shiftMonth, sortTxs, sumKind, todayISO, totalIn } from '../store'
 import { RecountSheet } from '../components/RecountSheet'
-import { Card, cardPad, cn, Empty, LinkButton, SectionTitle } from '../ui'
+import { Card, cardPad, Check, cn, Empty, LinkButton, SectionTitle } from '../ui'
 import { MonthSwitch, ViewSwitch } from './shared'
+
+const RECOUNT_KEY = 'money-tracker:with-recount'
 
 const statTone = {
   income: 'bg-income/10 text-income',
@@ -20,7 +22,12 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
   const fmt = (n: number, signed = false) => money(data, n, view, signed)
   const [recount, setRecount] = useState(false)
 
-  const monthTxs = useMemo(() => data.txs.filter(t => monthKey(t.date) === month), [data.txs, month])
+  // Пересчёт можно исключить из итогов и графиков (выбор запоминается на устройстве)
+  const [withRecount, setWithRecount] = useState(() => localStorage.getItem(RECOUNT_KEY) !== 'off')
+  const hasRecount = useMemo(() => data.txs.some(isRecount), [data.txs])
+  const countable = useMemo(() => (withRecount ? data.txs : data.txs.filter(t => !isRecount(t))), [data.txs, withRecount])
+  const monthAll = useMemo(() => data.txs.filter(t => monthKey(t.date) === month), [data.txs, month])
+  const monthTxs = useMemo(() => countable.filter(t => monthKey(t.date) === month), [countable, month])
   const s = useMemo(() => {
     const income = sumKind(data, monthTxs, 'income', view)
     const expense = sumKind(data, monthTxs, 'expense', view)
@@ -39,9 +46,9 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
       free: totalIn(data, view, a => !a.savings),
       stash: totalIn(data, view, a => a.savings),
       cats,
-      recent: sortTxs(monthTxs).slice(0, 6),
+      recent: sortTxs(monthAll).slice(0, 6),
     }
-  }, [data, monthTxs, view])
+  }, [data, monthTxs, monthAll, view])
 
   // Темп месяца: средний расход в день, прогноз до конца месяца, сравнение с прошлым месяцем на тот же день
   const pace = useMemo(() => {
@@ -52,7 +59,7 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
     const future = month > monthKey(today)
     const passed = future ? 0 : current ? Number(today.slice(8, 10)) : days
     const prev = shiftMonth(month, -1)
-    const prevTxs = data.txs.filter(t => monthKey(t.date) === prev && (!current || Number(t.date.slice(8, 10)) <= passed))
+    const prevTxs = countable.filter(t => monthKey(t.date) === prev && (!current || Number(t.date.slice(8, 10)) <= passed))
     const prevExpense = sumKind(data, prevTxs, 'expense', view)
     return {
       current,
@@ -61,13 +68,13 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
       change: prevExpense > 0 ? (s.expense - prevExpense) / prevExpense : null,
       sameDay: current,
     }
-  }, [data, month, view, s.expense])
+  }, [data, countable, month, view, s.expense])
 
   const bars = useMemo(() => Array.from({ length: 6 }, (_, i) => {
     const m = shiftMonth(month, i - 5)
-    const txs = data.txs.filter(t => monthKey(t.date) === m)
+    const txs = countable.filter(t => monthKey(t.date) === m)
     return { month: m, income: sumKind(data, txs, 'income', view), expense: sumKind(data, txs, 'expense', view) }
-  }), [data, month, view])
+  }), [data, countable, month, view])
 
   const stats = [
     { key: 'income', label: 'Доходы', value: fmt(s.income), icon: <IconArrowDown />, onClick: () => newTx({ kind: 'income' }) },
@@ -118,6 +125,19 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
       )}
 
       <MonthSwitch month={month} setMonth={setMonth} />
+      {hasRecount && (
+        <div className="-my-3">
+          <Check
+            checked={withRecount}
+            onChange={(v) => {
+              setWithRecount(v)
+              localStorage.setItem(RECOUNT_KEY, v ? 'on' : 'off')
+            }}
+          >
+            Учитывать пересчёт в итогах и графиках
+          </Check>
+        </div>
+      )}
 
       <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
         <div className="flex items-center justify-between gap-3">
@@ -190,7 +210,7 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
       </div>
 
       <section>
-        <SectionTitle action={monthTxs.length > s.recent.length ? <a href="#/history" className="text-sm font-medium underline decoration-line underline-offset-4">Все</a> : undefined}>
+        <SectionTitle action={monthAll.length > s.recent.length ? <a href="#/history" className="text-sm font-medium underline decoration-line underline-offset-4">Все</a> : undefined}>
           Последние операции
         </SectionTitle>
         <TxList txs={s.recent} data={data} view={view} onOpen={openTx} empty="Добавьте первую операцию кнопкой «+»" />
