@@ -1,6 +1,6 @@
 // Все значки интерфейса — линейные иконки Lucide в одном стиле.
 import type { LucideProps } from 'lucide-react'
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Download, House, List, PiggyBank, Plus, Scale, Settings, Share, Smartphone, Star, Trash2, Upload, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, Ellipsis, ArrowUpRight, ChevronLeft, ChevronRight, Download, House, List, PiggyBank, Plus, Scale, Settings, Share, Smartphone, Star, Trash2, Upload, Wallet, X } from 'lucide-react'
 
 const p: LucideProps = { size: 22, strokeWidth: 1.75, 'aria-hidden': true }
 
@@ -22,3 +22,4 @@ export const IconPhone = () => <Smartphone {...p} />
 export const IconSavings = ({ size = 16 }: { size?: number }) => <PiggyBank {...p} size={size} />
 export const IconStar = () => <Star {...p} size={14} fill="currentColor" strokeWidth={0} />
 export const IconScale = () => <Scale {...p} size={18} />
+export const IconMore = () => <Ellipsis {...p} size={20} />

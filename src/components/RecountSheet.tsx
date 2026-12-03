@@ -2,7 +2,7 @@ import type { Store } from '../store'
 import { useState } from 'react'
 import { money, parseAmount, symbolOf } from '../format'
 import { balance, convert, todayISO } from '../store'
-import { Actions, Button, Check, cn, Field, inputCls, Muted, Suffix } from '../ui'
+import { Actions, Button, cn, Field, inputCls, Muted, Suffix, Switch } from '../ui'
 import { IconSavings } from './Icons'
 import { Sheet } from './Sheet'
 
@@ -90,14 +90,9 @@ export function RecountSheet({ store, view, onClose }: { store: Store, view: str
           <input className={inputCls} type="date" value={date} onChange={e => setDate(e.target.value)} required />
         </Field>
 
-        <div className="flex flex-col gap-1">
-          <Check checked={counted} onChange={setCounted}>Учитывать в статистике</Check>
-          <Muted>
-            {counted
-              ? 'Разница войдёт в доходы, расходы и графики.'
-              : 'Серая запись: остатки счетов исправятся, но в доходы, расходы и графики разница не попадёт.'}
-          </Muted>
-        </div>
+        <Switch checked={counted} onChange={setCounted} hint={counted ? 'Разница войдёт в доходы, расходы и графики' : 'Остатки исправятся, но в итоги и графики разница не попадёт'}>
+          Учитывать в статистике
+        </Switch>
 
         {changed.length > 0 && (
           <div className="grid grid-cols-2 gap-2">

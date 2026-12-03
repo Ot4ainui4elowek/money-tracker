@@ -149,3 +149,20 @@ export function Muted({ children, className }: { children: ReactNode, className?
 export function Actions({ children }: { children: ReactNode }) {
   return <div className="flex gap-2 *:last:flex-1">{children}</div>
 }
+
+/** Переключатель (вкл/выкл) с подписью слева. */
+export function Switch({ checked, onChange, children, hint }: { checked: boolean, onChange: (v: boolean) => void, children: ReactNode, hint?: ReactNode }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+      <span className="flex min-w-0 flex-col">
+        <span className="text-sm">{children}</span>
+        {hint && <span className="text-xs text-muted">{hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={e => onChange(e.target.checked)} />
+      <span
+        aria-hidden="true"
+        className="relative h-7 w-12 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-fg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-fg after:absolute after:top-0.5 after:left-0.5 after:size-6 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5"
+      />
+    </label>
+  )
+}

@@ -1,12 +1,12 @@
 import type { FormEvent, ReactNode } from 'react'
 import type { Data, Kind, Store, Tx } from '../store'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { formatRate, money, parseAmount, symbolOf } from '../format'
-import { accountOf, balance, convert, isRecount, todayISO, uid } from '../store'
-import { Actions, Button, Check, Chip, Chips, ErrorText, Field, inputCls, LinkButton, Muted, Segmented, Suffix } from '../ui'
+import { accountOf, balance, convert, todayISO, uid } from '../store'
+import { Actions, Button, Chip, Chips, cn, ErrorText, Field, inputCls, LinkButton, Segmented, Suffix, Switch } from '../ui'
 import { CategorySheet } from './Categories'
 import { CategoryIcon } from './CategoryIcon'
-import { IconPlus, IconSavings } from './Icons'
+import { IconMore, IconPlus, IconSavings } from './Icons'
 import { Sheet } from './Sheet'
 
 export const KIND_LABEL: Record<Kind, string> = { expense: 'Расход', income: 'Доход', transfer: 'Перевод' }
@@ -51,6 +51,45 @@ function AccountChips({ data, value, onChange, exclude, label }: { data: Data, v
   )
 }
 
+const LIMIT = 7
+
+/** Категории плитками: частые сверху, остальные — по кнопке «Ещё». */
+function CategoryGrid({ data, kind, usage, value, all, onAll, onNew, onChange }: {
+  data: Data
+  kind: 'expense' | 'income'
+  usage: Map<string, number>
+  value: string
+  all: boolean
+  onAll: () => void
+  onNew: () => void
+  onChange: (id: string) => void
+}) {
+  const list = data.categories.filter(c => c.kind === kind).sort((a, b) => (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0))
+  const more = !all && list.length > LIMIT + 1
+  let shown = more ? list.slice(0, LIMIT) : list
+  // выбранная категория всегда на виду
+  if (more && value && !shown.some(c => c.id === value)) {
+    const sel = list.find(c => c.id === value)
+    if (sel)
+      shown = [...shown.slice(0, LIMIT - 1), sel]
+  }
+  const tile = 'flex min-w-0 flex-col items-center gap-1 rounded-md px-1 py-2 text-xs transition-colors active:bg-surface-2'
+  return (
+    <div role="radiogroup" aria-label="Категория" className="grid grid-cols-4 gap-1">
+      {shown.map(c => (
+        <button key={c.id} type="button" role="radio" aria-checked={value === c.id} onClick={() => onChange(c.id)} className={cn(tile, 'aria-checked:bg-surface-2 aria-checked:font-medium')}>
+          <CategoryIcon data={data} id={c.id} />
+          <span className="w-full truncate text-center">{c.name}</span>
+        </button>
+      ))}
+      <button type="button" onClick={more ? onAll : onNew} className={cn(tile, 'text-muted')}>
+        <span className="grid size-10 place-items-center rounded-md border border-dashed border-line">{more ? <IconMore /> : <IconPlus />}</span>
+        <span>{more ? `Ещё ${list.length - shown.length}` : 'Новая'}</span>
+      </button>
+    </div>
+  )
+}
+
 export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: to0, onClose }: Props) {
   const { data } = store
   const firstRegular = data.accounts.find(a => !a.savings)?.id ?? data.accounts[0]?.id ?? ''
@@ -66,9 +105,16 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   const [date, setDate] = useState(tx?.date ?? todayISO())
   const [note, setNote] = useState(tx?.note ?? '')
   const [error, setError] = useState('')
+  // «Серая» запись: меняет остаток, но не входит в статистику. Доступно для любого дохода и расхода
   const [excluded, setExcluded] = useState(tx?.excluded === true)
-  // Тумблер статистики — у записей пересчёта (и у уже «серых» записей)
-  const canExclude = !!tx && (isRecount(tx) || tx.excluded === true) && kind !== 'transfer'
+  const canExclude = kind !== 'transfer'
+  const [allCats, setAllCats] = useState(false)
+  // Категории — сначала самые частые
+  const usage = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const t of data.txs) m.set(t.category, (m.get(t.category) ?? 0) + 1)
+    return m
+  }, [data.txs])
   const [newCat, setNewCat] = useState(false)
   const [newCatId, setNewCatId] = useState(uid)
 
@@ -214,43 +260,30 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
               </>
             )
           : (
-              <Group label="Категория">
-                <Chips>
-                  {data.categories.filter(c => c.kind === kind).map(c => (
-                    <Chip
-                      key={c.id}
-                      aria-pressed={category === c.id}
-                      onClick={() => {
-                        setCategory(c.id)
-                        setError('')
-                      }}
-                    >
-                      <CategoryIcon data={data} id={c.id} size="sm" />
-                      {c.name}
-                    </Chip>
-                  ))}
-                  <Chip className="border-dashed text-muted" onClick={() => setNewCat(true)}>
-                    <IconPlus />
-                    Новая
-                  </Chip>
-                </Chips>
-              </Group>
+              <CategoryGrid
+                data={data}
+                kind={kind}
+                usage={usage}
+                value={category}
+                all={allCats}
+                onAll={() => setAllCats(true)}
+                onNew={() => setNewCat(true)}
+                onChange={(id) => {
+                  setCategory(id)
+                  setError('')
+                }}
+              />
             )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Дата">
-            <input className={inputCls} type="date" value={date} onChange={e => setDate(e.target.value)} required />
-          </Field>
-          <Field label="Комментарий">
-            <input className={inputCls} placeholder="Необязательно" value={note} onChange={e => setNote(e.target.value)} maxLength={120} />
-          </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <input className={inputCls} type="date" aria-label="Дата" value={date} onChange={e => setDate(e.target.value)} required />
+          <input className={inputCls} aria-label="Комментарий" placeholder="Комментарий" value={note} onChange={e => setNote(e.target.value)} maxLength={120} />
         </div>
 
         {canExclude && (
-          <div className="flex flex-col gap-1">
-            <Check checked={!excluded} onChange={v => setExcluded(!v)}>Учитывать в статистике</Check>
-            <Muted>{excluded ? 'Серая запись: меняет остаток счёта, но не входит в доходы, расходы и графики.' : 'Входит в доходы, расходы и графики.'}</Muted>
-          </div>
+          <Switch checked={!excluded} onChange={v => setExcluded(!v)} hint={excluded ? 'Меняет остаток, но не входит в итоги и графики' : undefined}>
+            Учитывать в статистике
+          </Switch>
         )}
 
         {error && <ErrorText>{error}</ErrorText>}

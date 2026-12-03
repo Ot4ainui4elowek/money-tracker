@@ -107,6 +107,9 @@
   :focus-visible { @apply outline-2 outline-offset-2 outline-fg; }
   /* 16px в полях: iOS не увеличивает страницу при фокусе */
   input, select { @apply text-base; }
+  /* iOS: поле даты не должно быть шире контейнера */
+  input[type="date"] { @apply block min-w-0 appearance-none; }
+  input[type="date"]::-webkit-date-and-time-value { @apply text-left; }
 }
 
 @media (prefers-reduced-motion: reduce) {
