@@ -228,12 +228,27 @@ export function useStore() {
   const saved = useRef<Data | null>(null)
   const queue = useRef<Promise<void>>(Promise.resolve())
   const channel = useRef<BroadcastChannel | null>(null)
+  // Хранилище так и не открылось: работаем в памяти и НИЧЕГО не пишем,
+  // иначе пустые данные по умолчанию затёрли бы настоящие, когда база снова ответит
+  const offline = useRef(false)
   const [error, setError] = useState('')
 
   // Загрузка: IndexedDB → иначе перенос из localStorage → иначе данные по умолчанию
   const reload = useCallback(async (initial: boolean) => {
     try {
-      const raw = await loadData()
+      // Safari иногда не открывает базу с первого раза — пробуем ещё пару раз
+      let raw: unknown = null
+      for (let attempt = 0; ; attempt++) {
+        try {
+          raw = await loadData()
+          break
+        }
+        catch (e) {
+          if (!initial || attempt >= 2)
+            throw e
+          await new Promise(r => setTimeout(r, 800))
+        }
+      }
       if (raw) {
         const d = parseData(raw)
         saved.current = d
@@ -257,8 +272,13 @@ export function useStore() {
     }
     catch (e) {
       console.error('IndexedDB недоступна', e)
-      setError('Хранилище браузера недоступно — данные не сохранятся после закрытия.')
-      setData(d => d ?? emptyData())
+      if (!initial)
+        return
+      offline.current = true
+      setError('Хранилище браузера не ответило. Показаны пустые данные, изменения не сохранятся — закройте и откройте приложение заново.')
+      const d = emptyData()
+      saved.current = d
+      setData(d)
     }
   }, [])
 
@@ -276,7 +296,7 @@ export function useStore() {
 
   // Запись разницы после каждого изменения
   useEffect(() => {
-    if (!data || data === saved.current)
+    if (!data || data === saved.current || offline.current)
       return
     const prev = saved.current
     saved.current = data

@@ -45,7 +45,12 @@ export function dayTitle(date: string, today: string): string {
 
 /** Разбирает ввод суммы: «1 250,50» → 1250.5 */
 export function parseAmount(s: string): number {
-  const n = Number(s.replace(/\s/g, '').replace(',', '.'))
+  let t = s.replace(/\s/g, '')
+  // «1.250,50» и «1,250.50»: дробная часть — после последнего разделителя, остальные — разряды
+  const last = Math.max(t.lastIndexOf(','), t.lastIndexOf('.'))
+  if (last >= 0)
+    t = `${t.slice(0, last).replace(/[.,]/g, '')}.${t.slice(last + 1)}`
+  const n = Number(t)
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : Number.NaN
 }
 

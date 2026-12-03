@@ -105,7 +105,8 @@ export default function HomePage({ store, month, setMonth, view, setView, newTx 
                 <button
                   key={a.id}
                   type="button"
-                  onClick={() => newTx({ kind: 'expense', accountId: a.savings ? undefined : a.id })}
+                  // счёт — расход с него, копилка — перевод в неё
+                  onClick={() => newTx(a.savings ? { kind: 'transfer', toAccountId: a.id } : { kind: 'expense', accountId: a.id })}
                   style={color ? { '--c': color } as CSSProperties : undefined}
                   className={cn(
                     'flex min-w-0 flex-col items-start gap-0.5 rounded-lg border text-left transition active:scale-98',

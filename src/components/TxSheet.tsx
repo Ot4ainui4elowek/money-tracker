@@ -190,7 +190,8 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
         <label className="flex min-w-0 cursor-text items-baseline gap-2 rounded-lg bg-surface-2 px-4 py-3">
           <span className="sr-only">Сумма</span>
           <input
-            autoFocus
+            // при правке клавиатура не нужна сразу: чаще меняют категорию или дату
+            autoFocus={!tx}
             inputMode="decimal"
             enterKeyHint="done"
             placeholder="0"
