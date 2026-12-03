@@ -9,7 +9,7 @@
  */
 import type { Account, Category, Data, Tx } from '../store'
 import type { Cell } from './xlsx'
-import { uid } from '../store'
+import { normalizeCategory, uid } from '../store'
 import { excelDate } from './xlsx'
 
 type SrcType = 'expense' | 'income' | 'in' | 'out'
@@ -255,9 +255,11 @@ export function applyImport(data: Data, plan: ImportPlan, targets: Record<string
   const catId = (name: string, kind: 'expense' | 'income') => {
     const n = name || 'Другое'
     // source — имя из файла: после переименования категории новые операции попадут в неё же
-    let c = categories.find(x => x.kind === kind && (x.source ?? x.name) === n) ?? categories.find(x => x.kind === kind && x.name === n)
+    const fresh = normalizeCategory({ id: uid(), name: n, kind, source: n })
+    let c = categories.find(x => x.kind === kind && (x.source ?? x.name) === n)
+      ?? categories.find(x => x.kind === kind && x.name.toLowerCase() === fresh.name.toLowerCase())
     if (!c) {
-      c = { id: uid(), name: n, kind, source: n }
+      c = fresh
       categories.push(c)
       newCategories++
     }
@@ -354,7 +356,7 @@ export function applyImport(data: Data, plan: ImportPlan, targets: Record<string
     finalCategories = categories.filter(c => usedCat.has(`${c.kind}|${c.id}`))
     for (const kind of ['expense', 'income'] as const) {
       if (!finalCategories.some(c => c.kind === kind))
-        finalCategories.push(categories.find(c => c.kind === kind) ?? { id: uid(), name: 'Другое', kind })
+        finalCategories.push(categories.find(c => c.kind === kind) ?? { id: uid(), name: 'Другое', kind, icon: 'other' })
     }
     allTxs = allTxs.filter(t => finalAccounts.some(a => a.id === t.accountId))
   }

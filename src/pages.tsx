@@ -4,11 +4,11 @@ import type { Account, Currency, Data, Kind, Store, Tx } from './store'
 import { useMemo, useRef, useState } from 'react'
 import { CategoryEditor } from './components/Categories'
 import { Donut, MonthBars, Progress } from './components/Charts'
-import { IconArrowDown, IconArrowUp, IconChevronLeft, IconChevronRight, IconDownload, IconPhone, IconShare, IconTrash, IconUpload } from './components/Icons'
+import { IconArrowDown, IconArrowUp, IconChevronLeft, IconChevronRight, IconDownload, IconPhone, IconSavings, IconShare, IconStar, IconTrash, IconUpload } from './components/Icons'
 import { ImportSheet } from './components/ImportSheet'
 import { Sheet } from './components/Sheet'
 import { TxList } from './components/TxList'
-import { categoryColor, formatRate, money, monthTitle, parseAmount, symbolOf } from './format'
+import { categoryColor, colorFor, formatRate, money, monthTitle, parseAmount, symbolOf } from './format'
 import { useInstall } from './hooks'
 import { accountOf, balance, byCategory, categoryName, convert, monthKey, parseData, savedIn, shiftMonth, sortTxs, sumKind, todayISO, totalIn, uid } from './store'
 
@@ -61,9 +61,9 @@ function AccountCard({ data, a, view, onClick }: { data: Data, a: Account, view:
   return (
     <button type="button" className={`acc-card card ${a.savings ? 'acc-savings' : ''}`} onClick={onClick}>
       <span className="acc-name">
-        {a.savings ? '◎ ' : ''}
+        {a.savings && <IconSavings />}
         {a.name}
-        {a.id === data.defaultAccountId && <span className="acc-star" title="Счёт по умолчанию">★</span>}
+        {a.id === data.defaultAccountId && <span className="acc-star" title="Счёт по умолчанию"><IconStar /></span>}
       </span>
       <strong className={b < 0 ? 'neg' : ''}>{money(data, b, a.currency)}</strong>
       {a.currency !== view && <span className="muted small">≈ {money(data, convert(data, b, a.currency, view), view)}</span>}
@@ -82,7 +82,16 @@ export function HomePage({ store, month, setMonth, view, setView, openTx, newTx 
   const saved = savedIn(data, monthTxs, view)
   const free = totalIn(data, view, a => !a.savings)
   const stash = totalIn(data, view, a => a.savings)
-  const cats = byCategory(data, monthTxs, 'expense', view).map(c => ({ ...c, color: categoryColor(data, c.key) }))
+  // Цвета на кольце не повторяются: совпавший цвет заменяем первым свободным из палитры
+  const cats = (() => {
+    const used = new Set<string>()
+    return byCategory(data, monthTxs, 'expense', view).map((c, i) => {
+      let color = categoryColor(data, c.key)
+      for (let k = 0; used.has(color) && k < 12; k++) color = colorFor(c.key, i + k)
+      used.add(color)
+      return { ...c, color }
+    })
+  })()
   const recent = sortTxs(monthTxs).slice(0, 6)
   const multi = new Set(data.accounts.map(a => a.currency)).size > 1
 
@@ -141,7 +150,7 @@ export function HomePage({ store, month, setMonth, view, setView, openTx, newTx 
           <strong>{fmt(expense)}</strong>
         </button>
         <button type="button" className="stat card stat-saving" onClick={() => newTx({ kind: 'transfer' })}>
-          <span className="stat-icon">◎</span>
+          <span className="stat-icon"><IconSavings size={18} /></span>
           <span className="muted small">Отложено</span>
           <strong>{fmt(saved, saved < 0)}</strong>
         </button>
@@ -378,7 +387,7 @@ export function AccountsPage({ store, view, setView, newTx }: PageProps) {
                 <button type="button" className="acc-edit" onClick={() => edit(a)} aria-label={`Изменить счёт ${a.name}`}>
                   <span className="acc-name">
                     {a.name}
-                    {a.id === data.defaultAccountId && <span className="acc-star" title="Счёт по умолчанию">★</span>}
+                    {a.id === data.defaultAccountId && <span className="acc-star" title="Счёт по умолчанию"><IconStar /></span>}
                   </span>
                   <span className="muted small">{data.currencies.find(c => c.code === a.currency)?.name}</span>
                 </button>
@@ -420,7 +429,7 @@ export function AccountsPage({ store, view, setView, newTx }: PageProps) {
                     <Progress value={bal} max={j.target} />
                     <p className="muted small">
                       {bal >= j.target
-                        ? 'Цель достигнута 🎉'
+                        ? 'Цель достигнута'
                         : `Осталось ${money(data, j.target - bal, j.currency)} из ${money(data, j.target, j.currency)} · ${Math.floor((bal / j.target) * 100)}%`}
                     </p>
                   </>

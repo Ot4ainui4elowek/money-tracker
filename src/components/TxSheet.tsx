@@ -3,6 +3,9 @@ import type { Data, Kind, Store, Tx } from '../store'
 import { useState } from 'react'
 import { formatRate, money, parseAmount, symbolOf } from '../format'
 import { accountOf, balance, convert, todayISO, uid } from '../store'
+import { CategoryIcon } from './CategoryIcon'
+import { CategorySheet } from './Categories'
+import { IconPlus, IconSavings } from './Icons'
 import { Sheet } from './Sheet'
 
 export const KIND_LABEL: Record<Kind, string> = { expense: 'Расход', income: 'Доход', transfer: 'Перевод' }
@@ -28,7 +31,7 @@ function AccountChips({ data, value, onChange, exclude, label }: { data: Data, v
       <div className="chips">
         {data.accounts.filter(a => a.id !== exclude).map(a => (
           <button key={a.id} type="button" className="chip" aria-pressed={value === a.id} onClick={() => onChange(a.id)}>
-            {a.savings ? '◎ ' : ''}
+            {a.savings && <IconSavings />}
             {a.name}
             <span className="chip-sub">{money(data, balance(data, a.id), a.currency)}</span>
           </button>
@@ -53,6 +56,8 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   const [date, setDate] = useState(tx?.date ?? todayISO())
   const [note, setNote] = useState(tx?.note ?? '')
   const [error, setError] = useState('')
+  const [newCat, setNewCat] = useState(false)
+  const [newCatId, setNewCatId] = useState(uid)
 
   const from = accountOf(data, accountId)
   const to = accountOf(data, toAccountId)
@@ -214,9 +219,14 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
                         setError('')
                       }}
                     >
+                      <CategoryIcon data={data} id={c.id} size="sm" />
                       {c.name}
                     </button>
                   ))}
+                  <button type="button" className="chip chip-add" onClick={() => setNewCat(true)}>
+                    <IconPlus />
+                    Новая
+                  </button>
                 </div>
               </fieldset>
             )}
@@ -252,6 +262,18 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
           <button type="submit" className={`btn btn-primary btn-${kind}`}>{tx ? 'Сохранить' : 'Добавить'}</button>
         </div>
       </form>
+      {newCat && kind !== 'transfer' && (
+        <CategorySheet
+          store={store}
+          cat={{ id: newCatId, name: '', kind, icon: 'tag' }}
+          onClose={() => setNewCat(false)}
+          onSaved={(id) => {
+            setCategory(id)
+            setError('')
+            setNewCatId(uid())
+          }}
+        />
+      )}
     </Sheet>
   )
 }

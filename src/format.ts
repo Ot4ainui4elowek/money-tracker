@@ -76,11 +76,3 @@ export function colorFor(name: string, index?: number): string {
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0
   return PALETTE[h % PALETTE.length]
 }
-
-/** Значок категории: эмодзи из названия («Еда🍔» → 🍔), иначе первая буква. */
-export function categoryBadge(name: string): string {
-  const emoji = name.match(/\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier})*/u)
-  if (emoji)
-    return emoji[0]
-  return (name.trim().match(/\p{L}|\p{N}/u)?.[0] ?? '•').toUpperCase()
-}

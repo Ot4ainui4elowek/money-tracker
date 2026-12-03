@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { guessIcon, stripEmoji } from './icons'
 
 export type Kind = 'expense' | 'income' | 'transfer'
 
@@ -48,6 +49,8 @@ export interface Category {
   id: string
   name: string
   kind: 'expense' | 'income'
+  /** Ключ иконки из набора icons.ts */
+  icon: string
   /** Имя категории в импортированном файле — чтобы повторный импорт после переименования не создавал дубль */
   source?: string
 }
@@ -66,13 +69,21 @@ export interface Data {
 
 const KEY = 'money-tracker:v2'
 
-const DEFAULT_CATEGORY_NAMES = {
-  expense: ['Продукты', 'Кафе', 'Транспорт', 'Жильё', 'Связь', 'Здоровье', 'Одежда', 'Развлечения', 'Подарки', 'Другое'],
-  income: ['Зарплата', 'Подработка', 'Подарок', 'Кэшбэк', 'Другое'],
+const DEFAULT_CATEGORY_NAMES: Record<'expense' | 'income', [string, string][]> = {
+  expense: [['Продукты', 'shopping-cart'], ['Кафе', 'utensils'], ['Транспорт', 'bus'], ['Жильё', 'house'], ['Связь', 'phone'], ['Здоровье', 'heart-pulse'], ['Одежда', 'shirt'], ['Развлечения', 'popcorn'], ['Подарки', 'gift'], ['Другое', 'other']],
+  income: [['Зарплата', 'banknote'], ['Подработка', 'hand-coins'], ['Подарок', 'gift'], ['Кэшбэк', 'award'], ['Другое', 'other']],
 }
 
 function defaultCategories(): Category[] {
-  return (['expense', 'income'] as const).flatMap(kind => DEFAULT_CATEGORY_NAMES[kind].map(name => ({ id: uid(), name, kind })))
+  return (['expense', 'income'] as const).flatMap(kind => DEFAULT_CATEGORY_NAMES[kind].map(([name, icon]) => ({ id: uid(), name, kind, icon })))
+}
+
+/** Категория без иконки (старые данные, импорт): иконка по эмодзи/названию, эмодзи из имени убираем. */
+export function normalizeCategory(c: Omit<Category, 'icon'> & { icon?: string }): Category {
+  if (c.icon)
+    return c as Category
+  const name = stripEmoji(c.name) || c.name
+  return { ...c, name, icon: guessIcon(c.name), ...(name !== c.name && !c.source ? { source: c.name } : {}) }
 }
 
 /** Основные мировые валюты. Курсы примерные — их правит пользователь в настройках. */
@@ -139,15 +150,15 @@ export function parseData(raw: unknown): Data {
   if (Array.isArray(r.categories)) {
     categories = (r.categories as Category[])
       .filter(c => c && typeof c.name === 'string' && (c.kind === 'expense' || c.kind === 'income'))
-      .map(c => ({ id: String(c.id || uid()), name: c.name, kind: c.kind, ...(typeof c.source === 'string' ? { source: c.source } : {}) }))
+      .map(c => normalizeCategory({ id: String(c.id || uid()), name: c.name, kind: c.kind, ...(typeof c.icon === 'string' && c.icon ? { icon: c.icon } : {}), ...(typeof c.source === 'string' ? { source: c.source } : {}) }))
   }
   else if (r.categories && typeof r.categories === 'object') {
     const old = r.categories as { expense?: unknown[], income?: unknown[] }
     for (const kind of ['expense', 'income'] as const) {
       for (const name of old[kind] ?? []) {
-        const c = { id: uid(), name: String(name), kind }
+        const c = normalizeCategory({ id: uid(), name: String(name), kind })
         categories.push(c)
-        byName.set(`${kind}|${c.name}`, c.id)
+        byName.set(`${kind}|${String(name)}`, c.id)
       }
     }
   }
@@ -165,7 +176,7 @@ export function parseData(raw: unknown): Data {
         // v2: имя → id, неизвестное имя — новая категория
         const key = `${t.kind}|${category}`
         if (!byName.has(key)) {
-          const c = { id: uid(), name: category || 'Другое', kind: t.kind as 'expense' | 'income' }
+          const c = normalizeCategory({ id: uid(), name: category || 'Другое', kind: t.kind as 'expense' | 'income' })
           categories.push(c)
           byName.set(key, c.id)
         }
