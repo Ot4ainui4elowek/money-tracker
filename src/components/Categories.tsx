@@ -7,6 +7,7 @@ import { uid } from '../store'
 import { Actions, Button, Card, cardPad, Chip, Chips, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle } from '../ui'
 import { CategoryIcon } from './CategoryIcon'
 import { ColorPicker } from './ColorPicker'
+import { useConfirm } from './Confirm'
 import { Sheet } from './Sheet'
 
 /** Создание и правка категории: название + иконка из набора. */
@@ -15,6 +16,7 @@ export function CategorySheet({ store, cat, onClose, onSaved }: { store: Store, 
   const isNew = !data.categories.some(c => c.id === cat.id)
   const [name, setName] = useState(cat.name)
   const [icon, setIcon] = useState(cat.icon)
+  const [ask, confirmEl] = useConfirm()
   // Для новой категории иконку подбираем по названию, пока пользователь не выбрал сам
   const [iconTouched, setIconTouched] = useState(!isNew)
   const [moveTo, setMoveTo] = useState('')
@@ -110,8 +112,9 @@ export function CategorySheet({ store, cat, onClose, onSaved }: { store: Store, 
             <Button
               variant="danger"
               disabled={others.length === 0 || (used > 0 && !moveTo)}
-              onClick={() => {
-                if (!confirm(used ? `Удалить «${cat.name}» и перенести операции?` : `Удалить «${cat.name}»?`))
+              onClick={async () => {
+                const target = others.find(c => c.id === moveTo)?.name
+                if (!await ask({ title: `Удалить «${cat.name}»?`, text: used ? `${used} операций перейдут в «${target}».` : undefined, action: 'Удалить' }))
                   return
                 store.update(d => ({
                   ...d,
@@ -126,6 +129,7 @@ export function CategorySheet({ store, cat, onClose, onSaved }: { store: Store, 
           </div>
         )}
       </form>
+      {confirmEl}
     </Sheet>
   )
 }

@@ -6,6 +6,7 @@ import { accountOf, balance, convert, todayISO, uid } from '../store'
 import { Actions, Button, Chip, Chips, cn, ErrorText, Field, inputCls, LinkButton, Segmented, Suffix, Switch } from '../ui'
 import { CategorySheet } from './Categories'
 import { CategoryIcon } from './CategoryIcon'
+import { useConfirm } from './Confirm'
 import { IconMore, IconPlus, IconSavings } from './Icons'
 import { Sheet } from './Sheet'
 
@@ -117,6 +118,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   }, [data.txs])
   const [newCat, setNewCat] = useState(false)
   const [newCatId, setNewCatId] = useState(uid)
+  const [ask, confirmEl] = useConfirm()
 
   const from = accountOf(data, accountId)
   const to = accountOf(data, toAccountId)
@@ -294,8 +296,8 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
           {tx && (
             <Button
               variant="danger"
-              onClick={() => {
-                if (confirm('Удалить операцию?')) {
+              onClick={async () => {
+                if (await ask({ title: 'Удалить операцию?', text: 'Остаток счёта пересчитается. Это нельзя отменить.', action: 'Удалить' })) {
                   store.deleteTx(tx.id)
                   onClose()
                 }
@@ -307,6 +309,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
           <Button type="submit" variant={kind}>{tx ? 'Сохранить' : 'Добавить'}</Button>
         </Actions>
       </form>
+      {confirmEl}
 
       {newCat && kind !== 'transfer' && (
         <CategorySheet

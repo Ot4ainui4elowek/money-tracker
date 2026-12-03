@@ -320,10 +320,12 @@ export function useStore() {
     deleteTx: (id: string) => update(d => ({ ...d, txs: d.txs.filter(t => t.id !== id) })),
     saveAccount: (a: Account) => update(d => ({ ...d, accounts: upsert(d.accounts, a), defaultAccountId: d.defaultAccountId || (a.savings ? '' : a.id) })),
     /**
-     * Удаляет счёт. С moveTo — остаток и все операции переходят на этот счёт
-     * (суммы в другой валюте пересчитываются по текущему курсу), без — операции удаляются.
+     * Удаляет счёт. С moveTo — остаток и все операции переходят на этот счёт, без — операции удаляются.
+     * Операции в другой валюте пересчитываются по текущему курсу: итоги и графики и так считаются
+     * по текущим курсам, поэтому статистика не меняется. Остаток — по rate (сколько единиц валюты
+     * нового счёта за 1 единицу старого), если обменяли по своему курсу.
      */
-    deleteAccount: (id: string, moveTo?: string) => update((d) => {
+    deleteAccount: (id: string, moveTo?: string, rate?: number) => update((d) => {
       const from = accountOf(d, id)
       const to = moveTo ? accountOf(d, moveTo) : undefined
       let txs = d.txs.filter(t => t.accountId !== id && t.toAccountId !== id)
@@ -343,7 +345,8 @@ export function useStore() {
           return [t]
         })
         // остаток должен сойтись: недостающее (переводы между двумя счетами, округление) — в начальный остаток
-        const before = balance(d, to.id) + conv(balance(d, id))
+        const rest = balance(d, id)
+        const before = balance(d, to.id) + (rate && rate > 0 ? Math.round(rest * rate * 100) / 100 : conv(rest))
         const draft = { ...d, txs, accounts: others }
         const diff = Math.round((before - balance(draft, to.id)) * 100) / 100
         others = others.map(a => (a.id === to.id ? { ...a, initial: Math.round((a.initial + diff) * 100) / 100 } : a))

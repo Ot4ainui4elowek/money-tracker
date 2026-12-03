@@ -19,6 +19,8 @@ export default function HistoryPage({ store, month, setMonth, view, openTx }: Pa
   const [acc, setAcc] = useState('')
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
+  // сумму ищем без пробелов и с любым разделителем: «1 250,5», «1250.5», «1250»
+  const qNum = q.replace(/\s/g, '').replace('.', ',')
 
   const txs = useMemo(() => sortTxs(data.txs.filter((t) => {
     if (!q && monthKey(t.date) !== month)
@@ -30,8 +32,11 @@ export default function HistoryPage({ store, month, setMonth, view, openTx }: Pa
     if (!q)
       return true
     const names = `${accountOf(data, t.accountId)?.name ?? ''} ${accountOf(data, t.toAccountId)?.name ?? ''}`
-    return `${t.kind === 'transfer' ? '' : categoryName(data, t.category)} ${names} ${t.note} ${t.amount}`.toLowerCase().includes(q)
-  })), [data, month, filter, acc, q])
+    if (`${t.kind === 'transfer' ? '' : categoryName(data, t.category)} ${names} ${t.note}`.toLowerCase().includes(q))
+      return true
+    const amounts = [t.amount, t.kind === 'transfer' ? t.toAmount : undefined].filter(a => a !== undefined).map(a => String(a).replace('.', ','))
+    return /\d/.test(qNum) && amounts.some(a => a.includes(qNum))
+  })), [data, month, filter, acc, q, qNum])
 
   return (
     <>

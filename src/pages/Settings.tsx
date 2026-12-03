@@ -4,6 +4,7 @@ import type { PageProps } from './shared'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { CategoryEditor } from '../components/Categories'
 import { IconArrowDown, IconArrowUp, IconChevronRight, IconCoins, IconDatabase, IconDownload, IconPhone, IconShare, IconSheet, IconTrash, IconUpload } from '../components/Icons'
+import { useConfirm } from '../components/Confirm'
 import { Sheet } from '../components/Sheet'
 import { formatRate } from '../format'
 import { useInstall } from '../hooks'
@@ -20,6 +21,7 @@ function CurrencySheet({ store, draft, onClose }: { store: Store, draft: Currenc
   const { data } = store
   const [d, setD] = useState(draft)
   const [error, setError] = useState('')
+  const [ask, confirmEl] = useConfirm()
   const isUSD = d.old === 'USD'
   const usedBy = d.old ? data.accounts.filter(a => a.currency === d.old) : []
   const locked = !!d.old && !isUSD && (usedBy.length > 0 || data.mainCurrency === d.old)
@@ -73,8 +75,8 @@ function CurrencySheet({ store, draft, onClose }: { store: Store, draft: Currenc
             <Button
               variant="danger"
               disabled={locked}
-              onClick={() => {
-                if (confirm('Удалить валюту?')) {
+              onClick={async () => {
+                if (await ask({ title: `Удалить «${d.name || d.code}»?`, action: 'Удалить' })) {
                   store.deleteCurrency(d.old!)
                   onClose()
                 }
@@ -93,6 +95,7 @@ function CurrencySheet({ store, draft, onClose }: { store: Store, draft: Currenc
           </Muted>
         )}
       </form>
+      {confirmEl}
     </Sheet>
   )
 }
@@ -206,6 +209,7 @@ function DataPage({ store }: { store: Store }) {
   const { data } = store
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
+  const [ask, confirmEl] = useConfirm()
 
   const exportData = async () => {
     const name = `money-tracker-${todayISO()}.json`
@@ -235,7 +239,7 @@ function DataPage({ store }: { store: Store }) {
       return
     try {
       const next = parseData(JSON.parse(await f.text()))
-      if (!confirm(`Заменить текущие данные? В файле ${next.txs.length} операций и ${next.accounts.length} счетов.`))
+      if (!await ask({ title: 'Заменить данные из файла?', text: `В файле ${next.txs.length} операций и ${next.accounts.length} счетов. Всё, что сейчас в приложении, заменится.`, action: 'Заменить' }))
         return
       store.replace(next)
       setMsg('Данные загружены')
@@ -271,8 +275,8 @@ function DataPage({ store }: { store: Store }) {
         <Muted>Удалит операции, счета, категории и валюты на этом устройстве. Сначала сохраните копию.</Muted>
         <Button
           variant="danger"
-          onClick={() => {
-            if (confirm('Удалить все операции, счета и валюты? Это нельзя отменить.'))
+          onClick={async () => {
+            if (await ask({ title: 'Стереть все данные?', text: 'Удалятся операции, счета, категории и валюты на этом устройстве. Это нельзя отменить.', action: 'Стереть' }))
               store.reset()
           }}
         >
@@ -280,6 +284,7 @@ function DataPage({ store }: { store: Store }) {
           Стереть все данные
         </Button>
       </Card>
+      {confirmEl}
     </>
   )
 }

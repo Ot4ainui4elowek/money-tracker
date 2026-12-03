@@ -6,7 +6,7 @@ import { IconScale, IconStar } from '../components/Icons'
 import { ColorPicker } from '../components/ColorPicker'
 import { RecountSheet } from '../components/RecountSheet'
 import { Sheet } from '../components/Sheet'
-import { money, parseAmount, symbolOf } from '../format'
+import { formatRate, money, parseAmount, symbolOf } from '../format'
 import { balance, convert, totalIn, uid } from '../store'
 import { Actions, Button, Card, cardPad, Check, cn, Empty, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Segmented, Suffix } from '../ui'
 import { Totals } from './shared'
@@ -123,6 +123,13 @@ function DeleteAccount({ store, account, used, onBack, onDone }: { store: Store,
     ?? others[0]
   const [to, setTo] = useState(pick && (b !== 0 || used) ? pick.id : '')
   const target = others.find(a => a.id === to)
+  const cross = !!target && target.currency !== account.currency && b !== 0
+  const autoRate = target ? convert(data, 1, account.currency, target.currency) : 1
+  // свой курс обмена остатка; пусто — текущий курс из настроек
+  const [rateText, setRateText] = useState('')
+  const rate = rateText.trim() ? parseAmount(rateText) : autoRate
+  const rateOk = rate > 0
+  const moved = target ? (cross ? Math.round(b * rate * 100) / 100 : convert(data, b, account.currency, target.currency)) : 0
 
   return (
     <Sheet title={`Удалить «${account.name}»`} onClose={onBack}>
@@ -141,9 +148,16 @@ function DeleteAccount({ store, account, used, onBack, onDone }: { store: Store,
             </select>
           </Field>
         )}
+        {cross && (
+          <Field label={`Курс обмена остатка: 1 ${symbolOf(data, account.currency)} =`} hint="Если меняли деньги по другому курсу, впишите его. Старые операции пересчитаются по курсу из настроек — итоги и графики от этого не изменятся.">
+            <Suffix suffix={symbolOf(data, target.currency)}>
+              <input className={cn(inputCls, 'pr-14')} inputMode="decimal" value={rateText} placeholder={formatRate(autoRate)} onChange={e => setRateText(e.target.value.replace(/[^\d.,\s]/g, ''))} />
+            </Suffix>
+          </Field>
+        )}
         <Muted>
           {target
-            ? `Станет на «${target.name}»: ${money(data, balance(data, target.id) + convert(data, b, account.currency, target.currency), target.currency)}.${target.currency !== account.currency ? ' Суммы пересчитаются по текущему курсу.' : ''} История и статистика сохранятся.`
+            ? `Станет на «${target.name}»: ${money(data, balance(data, target.id) + moved, target.currency)}. История и статистика сохранятся.`
             : b !== 0 || used
               ? 'Остаток пропадёт, операции счёта удалятся из истории и статистики. Это нельзя отменить.'
               : 'Счёт пустой, операций нет.'}
@@ -152,8 +166,9 @@ function DeleteAccount({ store, account, used, onBack, onDone }: { store: Store,
           <Button onClick={onBack}>Отмена</Button>
           <Button
             variant="danger"
+            disabled={cross && !rateOk}
             onClick={() => {
-              store.deleteAccount(account.id, to || undefined)
+              store.deleteAccount(account.id, to || undefined, cross && rateText.trim() ? rate : undefined)
               onDone()
             }}
           >
