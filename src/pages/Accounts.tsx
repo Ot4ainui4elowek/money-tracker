@@ -22,6 +22,12 @@ function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountD
     setError('')
   }
   const sym = symbolOf(data, d.currency)
+  const [removing, setRemoving] = useState(false)
+
+  if (removing && d.id) {
+    const self = data.accounts.find(a => a.id === d.id)!
+    return <DeleteAccount store={store} account={self} used={used} onBack={() => setRemoving(false)} onDone={onClose} />
+  }
 
   return (
     <Sheet title={d.id ? 'Счёт' : d.savings ? 'Новая копилка' : 'Новый счёт'} onClose={onClose}>
@@ -80,12 +86,7 @@ function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountD
           {d.id && (
             <Button
               variant="danger"
-              onClick={() => {
-                if (confirm(used ? 'Удалить счёт вместе со всеми его операциями?' : 'Удалить счёт?')) {
-                  store.deleteAccount(d.id!)
-                  onClose()
-                }
-              }}
+              onClick={() => setRemoving(true)}
             >
               Удалить
             </Button>
@@ -93,6 +94,60 @@ function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountD
           <Button type="submit" variant="primary">Сохранить</Button>
         </Actions>
       </form>
+    </Sheet>
+  )
+}
+
+function DeleteAccount({ store, account, used, onBack, onDone }: { store: Store, account: Account, used: boolean, onBack: () => void, onDone: () => void }) {
+  const { data } = store
+  const others = data.accounts.filter(a => a.id !== account.id)
+  const b = balance(data, account.id)
+  // по умолчанию — счёт в той же валюте, сначала обычный счёт по умолчанию
+  const pick = others.find(a => a.id === data.defaultAccountId && a.currency === account.currency)
+    ?? others.find(a => !a.savings && a.currency === account.currency)
+    ?? others.find(a => a.currency === account.currency)
+    ?? others.find(a => a.id === data.defaultAccountId)
+    ?? others[0]
+  const [to, setTo] = useState(pick && (b !== 0 || used) ? pick.id : '')
+  const target = others.find(a => a.id === to)
+
+  return (
+    <Sheet title={`Удалить «${account.name}»`} onClose={onBack}>
+      <div className="flex flex-col gap-5">
+        <p className="text-sm">
+          На счёте
+          {' '}
+          <strong className={cn('tabular-nums', b < 0 && 'text-expense')}>{money(data, b, account.currency)}</strong>
+          {used ? ' и есть операции.' : '.'}
+        </p>
+        {others.length > 0 && (b !== 0 || used) && (
+          <Field label="Куда перенести остаток и операции">
+            <select className={inputCls} value={to} onChange={e => setTo(e.target.value)}>
+              {others.map(a => <option key={a.id} value={a.id}>{`${a.name} · ${symbolOf(data, a.currency)}`}</option>)}
+              <option value="">Никуда — удалить вместе с операциями</option>
+            </select>
+          </Field>
+        )}
+        <Muted>
+          {target
+            ? `Станет на «${target.name}»: ${money(data, balance(data, target.id) + convert(data, b, account.currency, target.currency), target.currency)}.${target.currency !== account.currency ? ' Суммы пересчитаются по текущему курсу.' : ''} История и статистика сохранятся.`
+            : b !== 0 || used
+              ? 'Остаток пропадёт, операции счёта удалятся из истории и статистики. Это нельзя отменить.'
+              : 'Счёт пустой, операций нет.'}
+        </Muted>
+        <Actions>
+          <Button onClick={onBack}>Отмена</Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              store.deleteAccount(account.id, to || undefined)
+              onDone()
+            }}
+          >
+            {target ? 'Перенести и удалить' : 'Удалить'}
+          </Button>
+        </Actions>
+      </div>
     </Sheet>
   )
 }

@@ -284,14 +284,40 @@ export function useStore() {
     saveTx: (tx: Tx) => update(d => ({ ...d, txs: upsert(d.txs, tx) })),
     deleteTx: (id: string) => update(d => ({ ...d, txs: d.txs.filter(t => t.id !== id) })),
     saveAccount: (a: Account) => update(d => ({ ...d, accounts: upsert(d.accounts, a), defaultAccountId: d.defaultAccountId || (a.savings ? '' : a.id) })),
-    /** Удаляет счёт вместе с его операциями */
-    deleteAccount: (id: string) => update((d) => {
-      const accounts = d.accounts.filter(a => a.id !== id)
+    /**
+     * Удаляет счёт. С moveTo — остаток и все операции переходят на этот счёт
+     * (суммы в другой валюте пересчитываются по текущему курсу), без — операции удаляются.
+     */
+    deleteAccount: (id: string, moveTo?: string) => update((d) => {
+      const from = accountOf(d, id)
+      const to = moveTo ? accountOf(d, moveTo) : undefined
+      let txs = d.txs.filter(t => t.accountId !== id && t.toAccountId !== id)
+      let others = d.accounts.filter(a => a.id !== id)
+      if (from && to) {
+        const conv = (n: number) => Math.round(convert(d, n, from.currency, to.currency) * 100) / 100
+        txs = d.txs.flatMap((t): Tx[] => {
+          const out = t.accountId === id
+          const into = t.kind === 'transfer' && t.toAccountId === id
+          // перевод между удаляемым счётом и тем, куда переносим, — теперь перевод самому себе
+          if ((out && t.toAccountId === to.id) || (into && t.accountId === to.id))
+            return []
+          if (out)
+            return [{ ...t, accountId: to.id, amount: conv(t.amount) }]
+          if (into)
+            return [{ ...t, toAccountId: to.id, toAmount: conv(t.toAmount ?? 0) }]
+          return [t]
+        })
+        // остаток должен сойтись: недостающее (переводы между двумя счетами, округление) — в начальный остаток
+        const before = balance(d, to.id) + conv(balance(d, id))
+        const draft = { ...d, txs, accounts: others }
+        const diff = Math.round((before - balance(draft, to.id)) * 100) / 100
+        others = others.map(a => (a.id === to.id ? { ...a, initial: Math.round((a.initial + diff) * 100) / 100 } : a))
+      }
       return {
         ...d,
-        accounts,
-        txs: d.txs.filter(t => t.accountId !== id && t.toAccountId !== id),
-        defaultAccountId: d.defaultAccountId === id ? accounts.find(a => !a.savings)?.id ?? '' : d.defaultAccountId,
+        accounts: others,
+        txs,
+        defaultAccountId: d.defaultAccountId === id ? (to && !to.savings ? to.id : others.find(a => !a.savings)?.id ?? '') : d.defaultAccountId,
       }
     }),
     saveCurrency: (c: Currency, oldCode?: string) => update((d) => {
