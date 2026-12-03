@@ -134,3 +134,8 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* стрелка у <summary> рисуется своей иконкой */
+summary::-webkit-details-marker {
+  display: none;
+}

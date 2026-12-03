@@ -76,12 +76,32 @@ export interface AccountView {
   wide?: boolean
   /** Размер суммы */
   size?: 'md' | 'lg' | 'xl'
-  /** Фон: нет, обычный или цветом счёта */
-  bg?: 'none' | 'plain' | 'tint'
+  /** Фон: нет, обычный, оттенок цвета счёта или заливка цветом */
+  bg?: 'none' | 'plain' | 'tint' | 'solid'
   /** Рамка */
   border?: boolean
   /** Сумма цветом счёта */
   colorText?: boolean
+  /** Цветная полоса по левому краю */
+  accent?: boolean
+  /** Иконка вместо цветной точки (ключ из icons.ts) */
+  icon?: string
+  /** Расположение: название над суммой, сумма сверху или в одну строку */
+  layout?: 'stack' | 'amount-first' | 'row'
+  /** Выравнивание (для строки не действует) */
+  align?: 'start' | 'center' | 'end'
+  /** Начертание суммы */
+  weight?: 'bold' | 'light' | 'mono'
+  /** Округление: точно, без копеек, в тысячах */
+  round?: 'exact' | 'int' | 'k'
+  /** Полоска прогресса к цели (у копилки с целью) */
+  progress?: boolean
+  /** График остатка за месяц */
+  chart?: boolean
+  /** Изменение остатка с начала месяца */
+  delta?: boolean
+  /** Сумма скрыта, пока не нажмёшь */
+  privacy?: boolean
 }
 
 /** Вид с подставленными значениями по умолчанию. */
@@ -94,30 +114,48 @@ export function viewOf(a: Account): Required<AccountView> {
     bg: v.bg ?? (a.color ? 'tint' : 'plain'),
     border: v.border ?? true,
     colorText: !!v.colorText,
+    accent: !!v.accent,
+    icon: v.icon ?? '',
+    layout: v.layout ?? 'stack',
+    align: v.align ?? 'start',
+    weight: v.weight ?? 'bold',
+    round: v.round ?? 'exact',
+    progress: !!v.progress,
+    chart: !!v.chart,
+    delta: !!v.delta,
+    privacy: !!v.privacy,
   }
 }
 
+const VIEW_ENUMS: Record<string, readonly string[]> = {
+  size: ['md', 'lg', 'xl'],
+  bg: ['none', 'plain', 'tint', 'solid'],
+  layout: ['stack', 'amount-first', 'row'],
+  align: ['start', 'center', 'end'],
+  weight: ['bold', 'light', 'mono'],
+  round: ['exact', 'int', 'k'],
+}
+const VIEW_FLAGS = ['hidden', 'wide', 'border', 'colorText', 'accent', 'progress', 'chart', 'delta', 'privacy'] as const
+
 function parseView(raw: Record<string, unknown>): AccountView | undefined {
   const v = (raw.view && typeof raw.view === 'object' ? raw.view : {}) as Record<string, unknown>
-  const out: AccountView = {}
+  const out: Record<string, unknown> = {}
   // прежний формат: look = wide | hidden
   if (raw.look === 'wide')
     Object.assign(out, { wide: true, size: 'xl' })
   if (raw.look === 'hidden')
     out.hidden = true
-  if (typeof v.hidden === 'boolean')
-    out.hidden = v.hidden
-  if (typeof v.wide === 'boolean')
-    out.wide = v.wide
-  if (v.size === 'md' || v.size === 'lg' || v.size === 'xl')
-    out.size = v.size
-  if (v.bg === 'none' || v.bg === 'plain' || v.bg === 'tint')
-    out.bg = v.bg
-  if (typeof v.border === 'boolean')
-    out.border = v.border
-  if (typeof v.colorText === 'boolean')
-    out.colorText = v.colorText
-  return Object.keys(out).length ? out : undefined
+  for (const k of VIEW_FLAGS) {
+    if (typeof v[k] === 'boolean')
+      out[k] = v[k]
+  }
+  for (const [k, allowed] of Object.entries(VIEW_ENUMS)) {
+    if (allowed.includes(v[k] as string))
+      out[k] = v[k]
+  }
+  if (typeof v.icon === 'string' && v.icon)
+    out.icon = v.icon
+  return Object.keys(out).length ? out as AccountView : undefined
 }
 
 /**
@@ -542,6 +580,43 @@ export function convert(data: Data, amount: number, from: string, to: string, da
 
 export function accountOf(data: Data, id: string | undefined): Account | undefined {
   return data.accounts.find(a => a.id === id)
+}
+
+/** Как операция меняет остаток счёта. */
+function effect(t: Tx, accountId: string): number {
+  let d = 0
+  if (t.accountId === accountId)
+    d += t.kind === 'income' ? t.amount : -t.amount
+  if (t.kind === 'transfer' && t.toAccountId === accountId)
+    d += t.toAmount ?? 0
+  return d
+}
+
+/**
+ * Остаток на конец каждого дня с from по to включительно (даты ISO).
+ * Первая точка — остаток на начало from, дальше по дню. Для графика и «изменения за месяц».
+ */
+export function balanceSeries(data: Data, accountId: string, from: string, to: string): number[] {
+  let b = accountOf(data, accountId)?.initial ?? 0
+  const byDay = new Map<string, number>()
+  for (const t of data.txs) {
+    const d = effect(t, accountId)
+    if (!d)
+      continue
+    if (t.date < from)
+      b += d
+    else if (t.date <= to)
+      byDay.set(t.date, (byDay.get(t.date) ?? 0) + d)
+  }
+  const out = [Math.round(b * 100) / 100]
+  const day = new Date(`${from}T00:00:00Z`)
+  const end = new Date(`${to}T00:00:00Z`)
+  while (day <= end) {
+    b += byDay.get(day.toISOString().slice(0, 10)) ?? 0
+    out.push(Math.round(b * 100) / 100)
+    day.setUTCDate(day.getUTCDate() + 1)
+  }
+  return out
 }
 
 export function balance(data: Data, accountId: string, excludeTxId?: string): number {

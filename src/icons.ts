@@ -147,6 +147,8 @@ export function iconOf(key: string | undefined): LucideIcon {
   return ALL.get(key ?? '')?.Icon ?? CircleEllipsis
 }
 
+export const iconLabel = (key: string) => ALL.get(key)?.label ?? key
+
 export const TransferIcon = ArrowLeftRight
 
 // ---------- Подбор иконки по эмодзи и названию ----------

@@ -3,7 +3,8 @@ import type { PageProps } from './shared'
 import { useState } from 'react'
 import { AccountTile } from '../components/AccountTile'
 import { Progress } from '../components/Charts'
-import { IconScale, IconStar } from '../components/Icons'
+import { IconChevronRight, IconScale, IconStar } from '../components/Icons'
+import { iconLabel, iconOf } from '../icons'
 import { ColorPicker } from '../components/ColorPicker'
 import { RecountSheet } from '../components/RecountSheet'
 import { Sheet } from '../components/Sheet'
@@ -16,76 +17,94 @@ interface AccountDraft { id?: string, name: string, currency: string, savings: b
 
 /** Сохраняем только отличия от вида по умолчанию. */
 function cleanView(v: AccountView, hasColor: boolean): { view?: AccountView } {
-  const out: AccountView = {}
-  if (v.hidden)
-    out.hidden = true
-  if (v.wide)
-    out.wide = true
-  if (v.size && v.size !== 'md')
-    out.size = v.size
-  if (v.bg && v.bg !== (hasColor ? 'tint' : 'plain'))
-    out.bg = v.bg
-  if (v.border === false)
-    out.border = false
-  if (v.colorText && hasColor)
-    out.colorText = true
-  return Object.keys(out).length ? { view: out } : {}
+  const def = viewOf({ color: hasColor ? 'x' : undefined } as Account) as unknown as Record<string, unknown>
+  const out = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== undefined && x !== def[k]))
+  return Object.keys(out).length ? { view: out as AccountView } : {}
 }
 
-/** Вид на обзоре: живое превью и каждая часть отдельно. */
+const ACCOUNT_ICONS = ['wallet', 'credit-card', 'banknote', 'coins', 'piggy-bank', 'landmark', 'hand-coins', 'briefcase', 'house', 'car', 'plane', 'gift', 'gem', 'smartphone', 'graduation', 'award']
+
+/** Подпись над сегментом. */
+function Seg<T extends string>({ label, value, onChange, options }: { label: string, value: T, onChange: (v: T) => void, options: { value: T, label: string }[] }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm text-muted">{label}</span>
+      <Segmented<T> label={label} size="sm" value={value} onChange={onChange} options={options} />
+    </div>
+  )
+}
+
+/** Вид на обзоре: живое превью и каждая часть отдельно; редкое — в «Ещё настройки». */
 function ViewEditor({ store, d, set }: { store: Store, d: AccountDraft, set: (p: Partial<AccountDraft>) => void }) {
   const { data } = store
   const v = viewOf({ id: '', name: '', currency: d.currency, savings: d.savings, target: 0, initial: 0, color: d.color || undefined, view: d.view })
   const setView = (p: AccountView) => set({ view: { ...v, ...p } })
   const existing = d.id ? data.accounts.find(a => a.id === d.id) : undefined
-  const sample: Account = { ...(existing ?? { id: '_preview', target: 0, initial: 0 }), name: d.name || 'Счёт', currency: d.currency, savings: d.savings, color: d.color || undefined }
+  const target = d.savings ? Math.max(0, parseAmount(d.target) || 0) : 0
+  const sample: Account = { ...(existing ?? { id: '_preview', initial: 0 }), target, name: d.name || 'Счёт', currency: d.currency, savings: d.savings, color: d.color || undefined }
+  const colored = !!d.color
+  const bgValue = !colored && (v.bg === 'tint' || v.bg === 'solid') ? 'plain' : v.bg
   return (
     <fieldset className="flex flex-col gap-4 rounded-lg border border-line p-4">
       <legend className="px-1 text-sm text-muted">Вид на обзоре</legend>
       <Switch checked={!v.hidden} onChange={on => setView({ hidden: !on })} hint={v.hidden ? 'В итоге всё равно учитывается' : undefined}>Показывать на обзоре</Switch>
       {!v.hidden && (
         <>
-          <div className="grid grid-cols-2 gap-2 rounded-md bg-bg p-2" aria-label="Превью">
+          {/* превью остаётся на виду, пока листаешь настройки */}
+          <div className="sticky -top-2 z-10 -mx-2 grid grid-cols-2 gap-2 rounded-md border border-line bg-bg p-2" aria-label="Превью">
             <AccountTile data={data} account={sample} view={data.mainCurrency} preview={v} />
           </div>
-          <ColorPicker value={d.color} onChange={c => set({ color: c, view: { ...v, bg: c ? (v.bg === 'plain' ? 'tint' : v.bg) : (v.bg === 'tint' ? 'plain' : v.bg) } })} label="Цвет" emptyLabel="Нет" />
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm text-muted">Ширина</span>
-            <Segmented<'half' | 'full'>
-              label="Ширина"
-              size="sm"
-              value={v.wide ? 'full' : 'half'}
-              onChange={w => setView({ wide: w === 'full' })}
-              options={[{ value: 'half', label: 'Половина' }, { value: 'full', label: 'Вся строка' }]}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm text-muted">Размер суммы</span>
-            <Segmented<'md' | 'lg' | 'xl'>
-              label="Размер суммы"
-              size="sm"
-              value={v.size}
-              onChange={size => setView({ size })}
-              options={[{ value: 'md', label: 'Обычный' }, { value: 'lg', label: 'Крупный' }, { value: 'xl', label: 'Огромный' }]}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm text-muted">Фон</span>
-            <Segmented<'none' | 'plain' | 'tint'>
-              label="Фон"
-              size="sm"
-              value={!d.color && v.bg === 'tint' ? 'plain' : v.bg}
-              onChange={bg => setView({ bg })}
-              options={[{ value: 'none', label: 'Без фона' }, { value: 'plain', label: 'Обычный' }, ...(d.color ? [{ value: 'tint' as const, label: 'Цветной' }] : [])]}
-            />
-          </div>
+          <ColorPicker value={d.color} onChange={c => set({ color: c, view: { ...v, bg: c ? (v.bg === 'plain' ? 'tint' : v.bg) : (v.bg === 'tint' || v.bg === 'solid' ? 'plain' : v.bg) } })} label="Цвет" emptyLabel="Нет" />
+          <Seg label="Ширина" value={v.wide ? 'full' : 'half'} onChange={w => setView({ wide: w === 'full' })} options={[{ value: 'half', label: 'Половина' }, { value: 'full', label: 'Вся строка' }]} />
+          <Seg label="Размер суммы" value={v.size} onChange={size => setView({ size })} options={[{ value: 'md', label: 'Обычный' }, { value: 'lg', label: 'Крупный' }, { value: 'xl', label: 'Огромный' }]} />
+          <Seg
+            label="Фон"
+            value={bgValue}
+            onChange={bg => setView({ bg })}
+            options={[{ value: 'none', label: 'Нет' }, { value: 'plain', label: 'Обычный' }, ...(colored ? [{ value: 'tint' as const, label: 'Оттенок' }, { value: 'solid' as const, label: 'Заливка' }] : [])]}
+          />
           <Switch checked={v.border} onChange={border => setView({ border })}>Рамка</Switch>
-          {d.color && <Switch checked={v.colorText} onChange={colorText => setView({ colorText })}>Сумма цветом счёта</Switch>}
+          {colored && v.bg !== 'solid' && <Switch checked={v.colorText} onChange={colorText => setView({ colorText })}>Сумма цветом счёта</Switch>}
+
+          <details className="group flex flex-col">
+            <summary className="flex h-11 cursor-pointer list-none items-center justify-between text-sm font-medium">
+              Ещё настройки
+              <span className="text-muted transition-transform duration-300 group-open:rotate-90"><IconChevronRight /></span>
+            </summary>
+            <div className="flex animate-enter flex-col gap-4 pt-2">
+              <span className="text-sm text-muted">Показывать</span>
+              {d.savings && <Switch checked={v.progress} onChange={progress => setView({ progress })} hint={target > 0 ? undefined : 'Задайте цель копилки выше'}>Прогресс к цели</Switch>}
+              <Switch checked={v.chart} onChange={chart => setView({ chart })} hint="Остаток по дням с начала месяца">График за месяц</Switch>
+              <Switch checked={v.delta} onChange={delta => setView({ delta })} hint="Насколько вырос или уменьшился остаток">Изменение за месяц</Switch>
+              <Switch checked={v.privacy} onChange={privacy => setView({ privacy })} hint="Вместо суммы «••••», нажатие показывает её на 10 секунд">Скрывать сумму</Switch>
+              <Seg label="Расположение" value={v.layout} onChange={layout => setView({ layout })} options={[{ value: 'stack', label: 'Обычно' }, { value: 'amount-first', label: 'Сумма сверху' }, { value: 'row', label: 'Строка' }]} />
+              {v.layout !== 'row' && <Seg label="Выравнивание" value={v.align} onChange={align => setView({ align })} options={[{ value: 'start', label: 'Слева' }, { value: 'center', label: 'По центру' }, { value: 'end', label: 'Справа' }]} />}
+              <Seg label="Начертание суммы" value={v.weight} onChange={weight => setView({ weight })} options={[{ value: 'bold', label: 'Жирное' }, { value: 'light', label: 'Тонкое' }, { value: 'mono', label: 'Моно' }]} />
+              <Seg label="Округление" value={v.round} onChange={round => setView({ round })} options={[{ value: 'exact', label: 'Точно' }, { value: 'int', label: 'Без копеек' }, { value: 'k', label: 'В тысячах' }]} />
+              {colored && <Switch checked={v.accent} onChange={accent => setView({ accent })}>Цветная полоса слева</Switch>}
+              <fieldset className="flex min-w-0 flex-col">
+                <legend className="mb-2 text-sm text-muted">Иконка</legend>
+                <div role="radiogroup" aria-label="Иконка" className="flex flex-wrap gap-2">
+                  <button type="button" role="radio" aria-checked={!v.icon} onClick={() => setView({ icon: '' })} className={iconCls}>Нет</button>
+                  {ACCOUNT_ICONS.map((key) => {
+                    const Icon = iconOf(key)
+                    return (
+                      <button key={key} type="button" role="radio" aria-checked={v.icon === key} aria-label={iconLabel(key)} title={iconLabel(key)} onClick={() => setView({ icon: key })} className={cn(iconCls, 'w-10 px-0')}>
+                        <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
+                      </button>
+                    )
+                  })}
+                </div>
+              </fieldset>
+            </div>
+          </details>
         </>
       )}
     </fieldset>
   )
 }
+
+const iconCls = 'grid h-10 place-items-center rounded-full border border-line px-3.5 text-sm transition-colors aria-checked:border-fg aria-checked:bg-fg aria-checked:text-bg'
 
 function AccountSheet({ store, draft, onClose }: { store: Store, draft: AccountDraft, onClose: () => void }) {
   const { data } = store

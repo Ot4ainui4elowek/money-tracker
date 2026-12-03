@@ -1,14 +1,44 @@
 import type { CSSProperties } from 'react'
 import type { Account, AccountView, Data } from '../store'
-import { colorVar, isColorKey, money } from '../format'
-import { balance, convert, viewOf } from '../store'
+import { useEffect, useMemo, useState } from 'react'
+import { colorVar, isColorKey, money, symbolOf } from '../format'
+import { iconOf } from '../icons'
+import { balance, balanceSeries, convert, todayISO, viewOf } from '../store'
 import { cn } from '../ui'
 import { IconSavings, IconStar } from './Icons'
 
 const AMOUNT = { md: 'text-lg', lg: 'text-2xl', xl: 'text-3xl' } as const
+const WEIGHT = { bold: 'font-semibold tracking-tight', light: 'font-light tracking-tight', mono: 'font-mono font-medium' } as const
+const ALIGN = { start: 'items-start text-left', center: 'items-center text-center', end: 'items-end text-right' } as const
+
+const k1 = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
+const whole = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 })
+
+/** Сумма с выбранным округлением: точно, без копеек или в тысячах. */
+function amount(data: Data, value: number, code: string, round: Required<AccountView>['round'], signed = false): string {
+  if (round === 'exact')
+    return money(data, value, code, signed)
+  const sign = signed && value > 0 ? '+' : ''
+  const text = round === 'k' && Math.abs(value) >= 1000 ? `${k1.format(value / 1000)} тыс` : whole.format(Math.round(value))
+  return `${sign}${text} ${symbolOf(data, code)}`
+}
+
+/** Линия остатка по дням; масштаб — от своего минимума до максимума. */
+function Spark({ points, solid, colored }: { points: number[], solid: boolean, colored: boolean }) {
+  const min = Math.min(...points)
+  const max = Math.max(...points)
+  const span = max - min || 1
+  const d = points.map((p, i) => `${(i / Math.max(1, points.length - 1)) * 100},${max === min ? 15 : 28 - ((p - min) / span) * 26}`).join(' ')
+  return (
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className={cn('mt-1 h-10 w-full', solid ? 'text-on-color' : colored ? 'text-(--c)' : 'text-muted')} aria-hidden="true">
+      <polyline points={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}
 
 /**
- * Счёт на обзоре. Ширина, размер суммы, фон, рамка и цвет суммы настраиваются у каждого счёта (Account.view).
+ * Счёт на обзоре. Каждая часть вида настраивается у счёта (Account.view): ширина, расположение, размер и начертание суммы,
+ * фон, рамка, цвет, иконка, прогресс к цели, график и изменение за месяц, скрытие суммы.
  * view — валюта пересчёта для подписи «≈ …»; preview — вид из формы, ещё не сохранённый.
  */
 export function AccountTile({ data, account: a, view, preview, onClick }: {
@@ -21,37 +51,136 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
   const v = preview ? viewOf({ ...a, view: preview }) : viewOf(a)
   const b = balance(data, a.id)
   const color = isColorKey(a.color) ? colorVar(a.color!) : ''
+  const solid = v.bg === 'solid' && !!color
   const tint = v.bg === 'tint' && !!color
   const big = v.size !== 'md'
+  const row = v.layout === 'row'
+  const [revealed, setRevealed] = useState(false)
+  const hidden = v.privacy && !revealed
+
+  // скрытую сумму показываем ненадолго
+  useEffect(() => {
+    if (!revealed)
+      return
+    const t = setTimeout(() => setRevealed(false), 10_000)
+    return () => clearTimeout(t)
+  }, [revealed])
+
+  const today = todayISO()
+  const series = useMemo(
+    () => (v.chart || v.delta ? balanceSeries(data, a.id, `${today.slice(0, 8)}01`, today) : []),
+    [v.chart, v.delta, data, a.id, today],
+  )
+  const delta = series.length ? Math.round((series[series.length - 1] - series[0]) * 100) / 100 : 0
+  const monthName = new Date(`${today}T00:00:00`).toLocaleString('ru', { month: 'long' })
+  const muted = solid ? 'text-on-color/70' : 'text-muted'
+  const Icon = v.icon ? iconOf(v.icon) : null
+  const goal = a.savings && a.target > 0 && v.progress
+  const pct = goal ? Math.min(100, Math.max(0, (b / a.target) * 100)) : 0
+
+  const name = (
+    <span className={cn('flex max-w-full min-w-0 items-center gap-1.5 font-medium', big && !row ? 'text-base' : 'text-sm', v.layout === 'amount-first' && muted)}>
+      {Icon && (
+        <span className={cn('grid shrink-0 place-items-center rounded-sm', big ? 'size-8' : 'size-6', solid ? 'bg-on-color/20' : color ? 'bg-(--c)/15 text-(--c)' : 'bg-surface-2')} aria-hidden="true">
+          <Icon size={big ? 18 : 14} strokeWidth={1.75} />
+        </span>
+      )}
+      {!Icon && color && !solid && !v.accent && <span className="size-2.5 shrink-0 rounded-full bg-(--c)" aria-hidden="true" />}
+      {a.savings && !Icon && <IconSavings />}
+      <span className="truncate">{a.name}</span>
+      {a.id === data.defaultAccountId && <IconStar />}
+    </span>
+  )
+
+  const sum = (
+    <strong
+      className={cn(
+        'max-w-full truncate tabular-nums transition-colors',
+        AMOUNT[v.size],
+        WEIGHT[v.weight],
+        solid ? 'text-on-color' : b < 0 ? 'text-expense' : v.colorText && color ? 'text-(--c)' : a.savings && !color && 'text-saving',
+      )}
+    >
+      {hidden ? `•••• ${symbolOf(data, a.currency)}` : amount(data, b, a.currency, v.round)}
+    </strong>
+  )
+
+  const approx = a.currency !== view && !hidden && (
+    <span className={cn('tabular-nums', muted, big ? 'text-sm' : 'text-xs')}>{`≈ ${amount(data, convert(data, b, a.currency, view), view, v.round)}`}</span>
+  )
+
+  const extras = (
+    <>
+      {goal && !hidden && (
+        <span className="mt-1 flex w-full flex-col gap-1">
+          <span className={cn('block h-1.5 w-full overflow-hidden rounded-full', solid ? 'bg-on-color/25' : 'bg-fg/10')} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Прогресс к цели">
+            <span className={cn('block h-full rounded-full transition-all duration-500', solid ? 'bg-on-color' : color ? 'bg-(--c)' : 'bg-saving')} style={{ width: `${pct}%` }} />
+          </span>
+          <span className={cn('text-xs tabular-nums', muted)}>{`${Math.round(pct)}% из ${amount(data, a.target, a.currency, v.round)}`}</span>
+        </span>
+      )}
+      {v.delta && !hidden && (
+        <span className={cn('text-xs tabular-nums', muted)}>
+          {delta === 0
+            ? `без изменений за ${monthName}`
+            : (
+                <>
+                  <span className={solid ? 'font-medium text-on-color' : delta > 0 ? 'text-income' : 'text-expense'}>{`${delta > 0 ? '▲' : '▼'} ${amount(data, delta, a.currency, v.round, true)}`}</span>
+                  {` за ${monthName}`}
+                </>
+              )}
+        </span>
+      )}
+      {v.chart && !hidden && series.length > 1 && <Spark points={series} solid={solid} colored={!!color} />}
+      {hidden && <span className={cn('text-xs', muted)}>нажмите, чтобы показать</span>}
+    </>
+  )
+
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={() => (hidden ? setRevealed(true) : onClick?.())}
       style={color ? { '--c': color } as CSSProperties : undefined}
       className={cn(
-        'flex min-w-0 flex-col items-start gap-0.5 rounded-lg border text-left transition-[background-color,border-color,transform] duration-300 active:scale-98',
+        'flex min-w-0 flex-col gap-0.5 rounded-lg border transition-[background-color,border-color,color,transform] duration-300 active:scale-98',
+        row ? 'items-stretch text-left' : ALIGN[v.align],
         v.wide && 'col-span-full',
         big ? 'gap-1 p-4' : 'p-3.5',
-        tint ? 'bg-(--c)/10' : v.bg === 'none' ? 'bg-transparent' : 'bg-surface',
-        !v.border ? 'border-transparent' : tint ? 'border-(--c)/30' : 'border-line',
+        solid ? 'bg-(--c) text-on-color' : tint ? 'bg-(--c)/10' : v.bg === 'none' ? 'bg-transparent' : 'bg-surface',
+        !v.border ? 'border-transparent' : solid ? 'border-(--c)' : tint ? 'border-(--c)/30' : 'border-line',
+        v.accent && color && 'border-l-4 border-l-(--c)',
       )}
     >
-      <span className={cn('flex max-w-full items-center gap-1.5 font-medium', big ? 'text-base' : 'text-sm')}>
-        {color && <span className="size-2.5 shrink-0 rounded-full bg-(--c)" aria-hidden="true" />}
-        {a.savings && <IconSavings />}
-        <span className="truncate">{a.name}</span>
-        {a.id === data.defaultAccountId && <IconStar />}
-      </span>
-      <strong
-        className={cn(
-          'max-w-full truncate font-semibold tracking-tight tabular-nums transition-colors',
-          AMOUNT[v.size],
-          b < 0 ? 'text-expense' : v.colorText && color ? 'text-(--c)' : a.savings && !color && 'text-saving',
-        )}
-      >
-        {money(data, b, a.currency)}
-      </strong>
-      {a.currency !== view && <span className={cn('text-muted tabular-nums', big ? 'text-sm' : 'text-xs')}>{`≈ ${money(data, convert(data, b, a.currency, view), view)}`}</span>}
+      {row
+        ? (
+            <>
+              <span className="flex w-full items-center justify-between gap-3">
+                {name}
+                <span className="flex min-w-0 flex-col items-end">
+                  {sum}
+                  {approx}
+                </span>
+              </span>
+              {extras}
+            </>
+          )
+        : v.layout === 'amount-first'
+          ? (
+              <>
+                {sum}
+                {name}
+                {approx}
+                {extras}
+              </>
+            )
+          : (
+              <>
+                {name}
+                {sum}
+                {approx}
+                {extras}
+              </>
+            )}
     </button>
   )
 }
