@@ -1,7 +1,6 @@
 import type { CSSProperties } from 'react'
 import { memo } from 'react'
-import { monthShort, moneyShort, REST_COLOR } from '../format'
-import { cn } from '../ui'
+import { REST_COLOR } from '../format'
 
 const W = 360
 const H = 232
@@ -118,36 +117,6 @@ export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: numb
           </li>
         ))}
       </ul>
-    </div>
-  )
-})
-
-/** Доходы и расходы по месяцам. */
-export const MonthBars = memo(({ months, current, onPick }: {
-  months: { month: string, income: number, expense: number }[]
-  current: string
-  onPick: (m: string) => void
-}) => {
-  const max = Math.max(1, ...months.flatMap(m => [m.income, m.expense]))
-  return (
-    <div className="grid h-44 grid-cols-6 gap-1.5" role="list" aria-label="Доходы и расходы по месяцам">
-      {months.map(m => (
-        <button
-          key={m.month}
-          type="button"
-          role="listitem"
-          aria-current={m.month === current}
-          onClick={() => onPick(m.month)}
-          aria-label={`${monthShort(m.month)}: доходы ${moneyShort(m.income)}, расходы ${moneyShort(m.expense)}`}
-          className={cn('flex flex-col gap-1.5 rounded-sm px-0.5 pt-1.5 pb-0.5', m.month === current && 'bg-surface-2')}
-        >
-          <span className="flex flex-1 items-end justify-center gap-0.5">
-            <span className="min-h-0.5 w-2.5 rounded-t-sm bg-income transition-all duration-500" style={{ height: `${(m.income / max) * 100}%` }} />
-            <span className="min-h-0.5 w-2.5 rounded-t-sm bg-expense transition-all duration-500" style={{ height: `${(m.expense / max) * 100}%` }} />
-          </span>
-          <span className={cn('text-center text-xs', m.month === current ? 'font-semibold text-fg' : 'text-muted')}>{monthShort(m.month)}</span>
-        </button>
-      ))}
     </div>
   )
 })

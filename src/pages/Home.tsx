@@ -1,6 +1,6 @@
 import type { PageProps } from './shared'
 import { useMemo, useState } from 'react'
-import { Donut, MonthBars } from '../components/Charts'
+import { Donut } from '../components/Charts'
 import { IconArrowDown, IconArrowUp, IconSavings, IconStar } from '../components/Icons'
 import { TxList } from '../components/TxList'
 import { categoryColor, colorFor, hasOwnColor, money } from '../format'
@@ -75,11 +75,6 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
     }
   }, [data, countable, month, view, s.expense])
 
-  const bars = useMemo(() => Array.from({ length: 6 }, (_, i) => {
-    const m = shiftMonth(month, i - 5)
-    const txs = countable.filter(t => monthKey(t.date) === m)
-    return { month: m, income: sumKind(data, txs, 'income', view), expense: sumKind(data, txs, 'expense', view) }
-  }), [data, countable, month, view])
 
   const stats = [
     { key: 'income', label: 'Доходы', value: fmt(s.income), icon: <IconArrowDown />, onClick: () => newTx({ kind: 'income' }) },
@@ -172,34 +167,10 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
         ))}
       </section>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card className={cardPad}>
-          <SectionTitle>Куда ушли деньги</SectionTitle>
-          {s.cats.length ? <Donut items={s.cats} total={s.expense} fmt={fmt} /> : <Empty>В этом месяце расходов нет</Empty>}
-        </Card>
-        <Card className={cardPad}>
-          <SectionTitle
-            action={(
-              <span className="flex gap-3 text-xs font-normal text-muted">
-                <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-income" />доходы</span>
-                <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-expense" />расходы</span>
-              </span>
-            )}
-          >
-            За полгода
-          </SectionTitle>
-          <MonthBars months={bars} current={month} onPick={setMonth} />
-          {s.income > 0 && (
-            <p className="mt-3 text-sm text-muted">
-              Отложено
-              {' '}
-              <strong className="font-semibold text-saving">{Math.max(0, Math.round((s.saved / s.income) * 100))}%</strong>
-              {' '}
-              дохода за месяц
-            </p>
-          )}
-        </Card>
-      </div>
+      <Card className={cardPad}>
+        <SectionTitle>Куда ушли деньги</SectionTitle>
+        {s.cats.length ? <Donut items={s.cats} total={s.expense} fmt={fmt} /> : <Empty>В этом месяце расходов нет</Empty>}
+      </Card>
 
       <section>
         <SectionTitle action={monthAll.length > s.recent.length ? <a href="#/history" className="text-sm font-medium underline decoration-line underline-offset-4">Все</a> : undefined}>

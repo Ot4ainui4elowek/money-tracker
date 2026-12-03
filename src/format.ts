@@ -25,20 +25,10 @@ export function formatRate(n: number): string {
   return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 }).format(n)
 }
 
-/** Короткая запись для графиков: 12,3 тыс. */
-export function moneyShort(value: number): string {
-  return new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
-}
-
 export function monthTitle(month: string): string {
   const [y, m] = month.split('-').map(Number)
   const s = new Date(y, m - 1, 1).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', '')
   return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
-export function monthShort(month: string): string {
-  const [y, m] = month.split('-').map(Number)
-  return new Date(y, m - 1, 1).toLocaleDateString('ru-RU', { month: 'short' }).replace('.', '')
 }
 
 export function dayTitle(date: string, today: string): string {
