@@ -1,6 +1,7 @@
 /**
  * Синхронизация между устройствами через Firebase (вход — Google или почта, хранение — один документ Firestore).
- * В облаке лежит только зашифрованный на устройстве снимок данных (crypto.ts). Изменения с разных устройств
+ * По умолчанию снимок данных лежит в облаке как есть: его защищают вход и правила Firestore (каждый видит только себя).
+ * По желанию — сквозное шифрование паролем (crypto.ts): тогда прочитать данные не может никто, кроме владельца. Изменения с разных устройств
  * сливаются по записям (merge.ts): общая база — последнее синхронизированное состояние, хранится локально.
  * Firebase загружается только когда синхронизация включена или пользователь начал вход.
  */
@@ -11,16 +12,18 @@ import { useSyncExternalStore } from 'react'
 import { kvGet, kvSet } from '../db'
 import { parseData } from '../store'
 import { firebaseConfig } from './config'
-import { decryptJSON, encryptJSON, newDataKey, newRecoveryCode, unwrapWithCode, unwrapWithPassword, wrapWithCode, wrapWithPassword } from './crypto'
+import { decryptJSON, encryptJSON, newDataKey, newRecoveryCode, packPlain, unpackPlain, unwrapWithCode, unwrapWithPassword, wrapWithCode, wrapWithPassword } from './crypto'
 import { mergeInto, same } from './merge'
 
 export type Phase = 'off' | 'loading' | 'signed-out' | 'locked' | 'choose' | 'ready'
 
 export interface SyncState {
-  /** off — не настроено; locked — вошли, но ключа на устройстве нет; choose — ждём решения, как объединить */
+  /** off — не настроено; locked — облако зашифровано (или пусто), а ключа на устройстве нет; choose — ждём решения, как объединить */
   phase: Phase
+  /** Включено сквозное шифрование */
+  encrypted: boolean
   email: string
-  /** Есть ли данные в облаке (для locked: ввести пароль или придумать) */
+  /** Есть ли данные в облаке (для locked: ввести пароль или включить заново) */
   cloud: boolean
   busy: boolean
   lastAt: number | null
@@ -37,11 +40,12 @@ export interface Host {
   apply: (fn: (d: Data) => Data) => void
 }
 
-const K = { uid: 'sync:uid', key: 'sync:key', base: 'sync:base', rev: 'sync:rev', at: 'sync:at' }
+const K = { uid: 'sync:uid', mode: 'sync:mode', key: 'sync:key', base: 'sync:base', rev: 'sync:rev', at: 'sync:at' }
 const MAX_BYTES = 950_000 // предел документа Firestore — 1 МиБ
 
 let state: SyncState = {
   phase: firebaseConfig ? 'signed-out' : 'off',
+  encrypted: false,
   email: '',
   cloud: false,
   busy: false,
@@ -94,23 +98,29 @@ function firebase(): Promise<FB> {
 
 // ——— Состояние на устройстве ———
 
+type Mode = 'plain' | 'e2e'
 let host: Host | null = null
 let user: User | null = null
 let key: CryptoKey | null = null
 let base: Data | null = null
 let rev = 0
-/** Расшифрованное облако, пока пользователь выбирает: объединить или заменить */
-let pending: { remote: Data, rev: number } | null = null
+/** Облако, пока пользователь выбирает: объединить или заменить */
+let pending: { remote: Data, rev: number, key: CryptoKey | null } | null = null
 
+type BytesLike = { toUint8Array: () => Uint8Array }
 interface CloudDoc {
   v: number
   rev: number
-  iter: number
-  salt: { toUint8Array: () => Uint8Array }
-  wrapPw: { toUint8Array: () => Uint8Array }
-  wrapRc: { toUint8Array: () => Uint8Array }
-  data: { toUint8Array: () => Uint8Array }
+  enc?: boolean
+  data: BytesLike
+  iter?: number
+  salt?: BytesLike
+  wrapPw?: BytesLike
+  wrapRc?: BytesLike
 }
+
+// первые зашифрованные документы были без поля enc
+const isEnc = (d: CloudDoc) => d.enc ?? !!d.wrapPw
 
 async function ref(): Promise<DocumentReference> {
   const { fs, db } = await firebase()
@@ -123,12 +133,38 @@ async function readCloud(): Promise<CloudDoc | null> {
   return snap.exists() ? snap.data() as CloudDoc : null
 }
 
+async function decode(d: CloudDoc, k: CryptoKey | null): Promise<Data> {
+  const blob = d.data.toUint8Array()
+  return parseData(isEnc(d) ? await decryptJSON(k!, blob) : await unpackPlain(blob))
+}
+
+async function encode(data: Data, k: CryptoKey | null): Promise<Uint8Array> {
+  const blob = k ? await encryptJSON(k, data) : await packPlain(data)
+  if (blob.length > MAX_BYTES)
+    throw new Error('Данных слишком много для синхронизации')
+  return blob
+}
+
+/** Облако зашифровали на другом устройстве: ключа нет, но общая база остаётся — после пароля сольёмся без вопросов. */
+async function lock(error: string) {
+  key = null
+  await Promise.all([kvSet(K.mode, undefined), kvSet(K.key, undefined)])
+  set({ phase: 'locked', cloud: true, encrypted: false, error })
+}
+
 async function forget() {
   key = null
   base = null
   rev = 0
   pending = null
-  await Promise.all([K.key, K.base, K.rev, K.at].map(k => kvSet(k, undefined)))
+  await Promise.all([K.mode, K.key, K.base, K.rev, K.at].map(k => kvSet(k, undefined)))
+}
+
+/** Устройство подключено: обычный режим (k = null) или со своим ключом. */
+async function connect(k: CryptoKey | null) {
+  key = k
+  await Promise.all([kvSet(K.mode, k ? 'e2e' : 'plain'), kvSet(K.key, k ?? undefined)])
+  set({ encrypted: !!k })
 }
 
 async function remember(data: Data, r: number) {
@@ -151,21 +187,76 @@ async function onUser(u: User | null) {
       await forget()
       await kvSet(K.uid, u.uid)
     }
-    const [k, b, r, at] = await Promise.all([kvGet<CryptoKey>(K.key), kvGet<Data>(K.base), kvGet<number>(K.rev), kvGet<number>(K.at)])
+    const [m, k, b, r, at] = await Promise.all([kvGet<Mode>(K.mode), kvGet<CryptoKey>(K.key), kvGet<Data>(K.base), kvGet<number>(K.rev), kvGet<number>(K.at)])
     set({ lastAt: at ?? null })
-    if (k) {
-      key = k
-      base = b ? parseData(b) : null
-      rev = r ?? 0
-      set({ phase: 'ready' })
+    base = b ? parseData(b) : null
+    rev = r ?? 0
+    if (m || k) {
+      key = k ?? null
+      set({ phase: 'ready', encrypted: !!key })
       void syncNow()
       return
     }
-    set({ phase: 'locked', cloud: !!await readCloud() })
+    await attachCloud()
   }
   catch (e) {
     set({ phase: 'locked', error: message(e) })
   }
+}
+
+/** Устройство ещё не подключено: облака нет — создаём, обычное — подключаемся, зашифрованное — просим пароль. */
+async function attachCloud(): Promise<void> {
+  const doc = await readCloud()
+  if (!doc)
+    return startPlain()
+  if (isEnc(doc)) {
+    set({ phase: 'locked', cloud: true })
+    return
+  }
+  await joinRemote(await decode(doc, null), doc.rev, null)
+}
+
+async function startPlain(): Promise<void> {
+  const data = host?.get()
+  if (!data)
+    throw new Error('Данные ещё не загрузились — попробуйте ещё раз')
+  const { fs, db } = await firebase()
+  const r = await ref()
+  const blob = await encode(data, null)
+  const created = await fs.runTransaction(db, async (tr) => {
+    if ((await tr.get(r)).exists())
+      return false
+    tr.set(r, { v: 1, enc: false, rev: 1, data: fs.Bytes.fromUint8Array(blob), updatedAt: fs.serverTimestamp() })
+    return true
+  })
+  if (!created)
+    return attachCloud()
+  await connect(null)
+  await remember(data, 1)
+  set({ phase: 'ready', cloud: true })
+}
+
+async function joinRemote(remote: Data, r: number, k: CryptoKey | null) {
+  const local = host?.get()
+  // на устройстве ничего не записано — просто берём облако
+  if (!local || local.txs.length === 0)
+    return take(remote, r, k, false)
+  // устройство уже синхронизировалось раньше — сливаем по общей базе, не спрашивая
+  if (base)
+    return take(remote, r, k, true)
+  pending = { remote, rev: r, key: k }
+  set({ phase: 'choose' })
+}
+
+async function take(remote: Data, r: number, k: CryptoKey | null, mergeLocal: boolean) {
+  await connect(k)
+  const common = base
+  host?.apply(cur => (mergeLocal ? mergeInto(common, cur, remote) : remote))
+  await remember(remote, r)
+  set({ phase: 'ready' })
+  // после объединения на устройстве есть то, чего нет в облаке — отправляем
+  if (mergeLocal)
+    void syncNow()
 }
 
 // ——— Ошибки понятными словами ———
@@ -235,75 +326,78 @@ export const signOut = () => run(async () => {
   await forget()
   await kvSet(K.uid, undefined)
   await auth.signOut()
-  set({ recoveryCode: null, needPassword: false, lastAt: null })
+  set({ recoveryCode: null, needPassword: false, lastAt: null, encrypted: false })
 })
 
-// ——— Ключ шифрования ———
+// ——— Подключение и шифрование ———
 
-/** Первое включение: создаём ключ, заворачиваем паролем и кодом, отправляем данные. */
-export const createVault = (password: string) => run(async () => {
-  const data = host?.get()
-  if (!data || !user)
-    return
-  const { fs, db } = await firebase()
-  const k = await newDataKey()
-  const code = newRecoveryCode()
-  const pw = await wrapWithPassword(k, password)
-  const blob = await encryptJSON(k, data)
-  if (blob.length > MAX_BYTES)
-    throw new Error('Данных слишком много для синхронизации')
-  const B = fs.Bytes.fromUint8Array
-  const r = await ref()
-  await fs.runTransaction(db, async (tr) => {
-    if ((await tr.get(r)).exists())
-      throw new Error('В облаке уже есть данные — обновите страницу и введите пароль')
-    tr.set(r, { v: 1, rev: 1, iter: pw.iter, salt: B(pw.salt), wrapPw: B(pw.wrapped), wrapRc: B(await wrapWithCode(k, code)), data: B(blob), updatedAt: fs.serverTimestamp() })
-  })
-  key = k
-  await kvSet(K.key, k)
-  await remember(data, 1)
-  set({ phase: 'ready', cloud: true, recoveryCode: code })
-})
+/** Облака нет (удалили) — включить синхронизацию заново с данными этого устройства. */
+export const enableSync = () => run(attachCloud)
 
-/** Ввод пароля (или кода восстановления) на новом устройстве. */
+/** Облако зашифровано: ввод пароля (или кода восстановления) на этом устройстве. */
 export const unlock = (secret: string, byCode: boolean) => run(async () => {
   const doc = await readCloud()
   if (!doc) {
-    set({ cloud: false })
+    set({ cloud: false, phase: 'locked' })
     throw new Error('В облаке пока нет данных')
   }
+  if (!isEnc(doc))
+    return attachCloud()
   const k = byCode
-    ? await unwrapWithCode(doc.wrapRc.toUint8Array(), secret)
-    : await unwrapWithPassword({ salt: doc.salt.toUint8Array(), iter: doc.iter, wrapped: doc.wrapPw.toUint8Array() }, secret)
-  const remote = parseData(await decryptJSON(k, doc.data.toUint8Array()))
-  key = k
-  await kvSet(K.key, k)
+    ? await unwrapWithCode(doc.wrapRc!.toUint8Array(), secret)
+    : await unwrapWithPassword({ salt: doc.salt!.toUint8Array(), iter: doc.iter!, wrapped: doc.wrapPw!.toUint8Array() }, secret)
+  const remote = await decode(doc, k)
   set({ needPassword: byCode })
-  const local = host?.get()
-  // на устройстве ничего не записано — просто берём облако
-  if (!local || local.txs.length === 0) {
-    await take(remote, doc.rev, false)
-    return
-  }
-  pending = { remote, rev: doc.rev }
-  set({ phase: 'choose' })
+  await joinRemote(remote, doc.rev, k)
 })
-
-async function take(remote: Data, r: number, mergeLocal: boolean) {
-  const local = host?.get()
-  host?.apply(cur => (mergeLocal ? mergeInto(null, cur, remote) : remote))
-  await remember(remote, r)
-  set({ phase: 'ready' })
-  // после объединения на устройстве есть то, чего нет в облаке — отправляем
-  if (mergeLocal && local)
-    void syncNow()
-}
 
 /** Решение при первом подключении устройства с данными. */
 export const join = (how: 'merge' | 'cloud') => run(async () => {
   if (pending)
-    await take(pending.remote, pending.rev, how === 'merge')
+    await take(pending.remote, pending.rev, pending.key, how === 'merge')
   pending = null
+})
+
+/**
+ * Перезаписывает облако данными этого устройства в другом режиме (включить/выключить шифрование).
+ * Если облако успело измениться на другом устройстве — сначала синхронизируемся.
+ */
+async function rewrite(k: CryptoKey | null, extra: (fs: FB['fs']) => Record<string, unknown>) {
+  await syncNow()
+  const local = host?.get()
+  if (!local)
+    return
+  const { fs, db } = await firebase()
+  const r = await ref()
+  const blob = await encode(local, k)
+  const next = await fs.runTransaction(db, async (tr) => {
+    const snap = await tr.get(r)
+    if (!snap.exists())
+      throw new Error('Данных в облаке нет — включите синхронизацию заново')
+    if ((snap.data() as CloudDoc).rev !== rev)
+      throw new Error('Данные только что изменились на другом устройстве — попробуйте ещё раз')
+    tr.update(r, { ...extra(fs), enc: !!k, data: fs.Bytes.fromUint8Array(blob), rev: rev + 1, updatedAt: fs.serverTimestamp() })
+    return rev + 1
+  })
+  await connect(k)
+  await remember(local, next)
+}
+
+/** Включить сквозное шифрование: новый ключ, завёрнутый паролем и кодом восстановления. */
+export const enableEncryption = (password: string) => run(async () => {
+  const k = await newDataKey()
+  const code = newRecoveryCode()
+  const pw = await wrapWithPassword(k, password)
+  const rc = await wrapWithCode(k, code)
+  await rewrite(k, fs => ({ iter: pw.iter, salt: fs.Bytes.fromUint8Array(pw.salt), wrapPw: fs.Bytes.fromUint8Array(pw.wrapped), wrapRc: fs.Bytes.fromUint8Array(rc) }))
+  set({ recoveryCode: code, needPassword: false })
+  return true
+})
+
+/** Выключить шифрование: данные в облаке снова без пароля, на других устройствах ничего вводить не нужно. */
+export const disableEncryption = () => run(async () => {
+  await rewrite(null, fs => ({ iter: fs.deleteField(), salt: fs.deleteField(), wrapPw: fs.deleteField(), wrapRc: fs.deleteField() }))
+  set({ recoveryCode: null, needPassword: false })
 })
 
 export const changePassword = (password: string) => run(async () => {
@@ -332,7 +426,7 @@ export const deleteCloud = () => run(async () => {
   const { fs } = await firebase()
   await fs.deleteDoc(await ref())
   await forget()
-  set({ phase: 'locked', cloud: false, recoveryCode: null, needPassword: false, lastAt: null })
+  set({ phase: 'locked', cloud: false, encrypted: false, recoveryCode: null, needPassword: false, lastAt: null })
 })
 
 // ——— Обмен ———
@@ -352,7 +446,7 @@ async function syncOnce() {
   clearTimeout(timer)
   dirty = false
   const local = host?.get()
-  if (state.phase !== 'ready' || !key || !user || !local || !navigator.onLine)
+  if (state.phase !== 'ready' || !user || !local || !navigator.onLine)
     return
   const k = key
   set({ busy: true })
@@ -364,27 +458,34 @@ async function syncOnce() {
       if (!snap.exists())
         return 'gone' as const
       const doc = snap.data() as CloudDoc
+      const enc = isEnc(doc)
+      // шифрование включили на другом устройстве, а ключа здесь нет
+      if (enc && !k)
+        return 'locked' as const
+      // пишем в том режиме, в каком облако сейчас (его могли поменять на другом устройстве)
+      const useKey = enc ? k : null
       let next = local
       if (doc.rev !== rev) {
-        const remote = parseData(await decryptJSON(k, doc.data.toUint8Array()))
+        const remote = await decode(doc, useKey)
         next = mergeInto(base, local, remote)
         if (same(next, remote))
-          return { data: remote, rev: doc.rev }
+          return { data: remote, rev: doc.rev, key: useKey }
       }
       else if (base && same(local, base)) {
-        return { data: base, rev }
+        return { data: base, rev, key: useKey }
       }
-      const blob = await encryptJSON(k, next)
-      if (blob.length > MAX_BYTES)
-        throw new Error('Данных слишком много для синхронизации')
-      tr.update(r, { data: fs.Bytes.fromUint8Array(blob), rev: doc.rev + 1, updatedAt: fs.serverTimestamp() })
-      return { data: next, rev: doc.rev + 1 }
+      tr.update(r, { data: fs.Bytes.fromUint8Array(await encode(next, useKey)), rev: doc.rev + 1, updatedAt: fs.serverTimestamp() })
+      return { data: next, rev: doc.rev + 1, key: useKey }
     })
     if (result === 'gone') {
       await forget()
-      set({ phase: 'locked', cloud: false, error: 'Данные в облаке удалены с другого устройства. Включите синхронизацию заново.' })
+      set({ phase: 'locked', cloud: false, encrypted: false, error: 'Данные в облаке удалены с другого устройства. Включите синхронизацию заново.' })
       return
     }
+    if (result === 'locked')
+      return lock('На другом устройстве включили шифрование — введите пароль.')
+    if (result.key !== key)
+      await connect(result.key)
     await remember(result.data, result.rev)
     // за время обмена на устройстве могли что-то поменять — сливаем, а не затираем
     if (result.data !== local)
@@ -394,10 +495,8 @@ async function syncOnce() {
   catch (e) {
     console.error('Синхронизация', e)
     if ((e as Error)?.name === 'OperationError') {
-      // ключ не подходит: облако пересоздали на другом устройстве
-      await forget()
-      set({ phase: 'locked', cloud: true, error: 'Ключ шифрования сменился на другом устройстве — введите пароль заново.' })
-      return
+      // ключ не подходит: шифрование включили заново на другом устройстве
+      return lock('Шифрование включили заново на другом устройстве — введите пароль.')
     }
     set({ error: message(e) })
   }

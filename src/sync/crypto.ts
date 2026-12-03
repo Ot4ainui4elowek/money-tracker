@@ -1,5 +1,5 @@
 /**
- * Сквозное шифрование. Данные шифруются ключом данных (AES-GCM 256) на устройстве,
+ * Сквозное шифрование (включается по желанию; по умолчанию данные лежат в облаке без него). Данные шифруются ключом данных (AES-GCM 256) на устройстве,
  * в облако уходят только шифротекст и ключ данных, завёрнутый:
  *  - ключом из пароля шифрования (PBKDF2-SHA256),
  *  - ключом из кода восстановления (на случай забытого пароля).
@@ -92,6 +92,24 @@ export async function encryptJSON(key: CryptoKey, value: unknown): Promise<Uint8
   const iv = rnd(12)
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, body as BufferSource))
   return concat(new Uint8Array([1, zip ? 1 : 0]), iv, ct)
+}
+
+/** Без шифрования: [версия=2][сжато 0/1][JSON] — защищено только входом в аккаунт и правилами Firestore. */
+export async function packPlain(value: unknown): Promise<Uint8Array> {
+  let body: Uint8Array = enc.encode(JSON.stringify(value))
+  const zip = canZip()
+  if (zip)
+    body = await pipe(body, new CompressionStream('gzip'))
+  return concat(new Uint8Array([2, zip ? 1 : 0]), body)
+}
+
+export async function unpackPlain(blob: Uint8Array): Promise<unknown> {
+  if (blob[0] !== 2)
+    throw new Error('Неизвестный формат данных в облаке — обновите приложение')
+  let body: Uint8Array = blob.slice(2)
+  if (blob[1] === 1)
+    body = await pipe(body, new DecompressionStream('gzip'))
+  return JSON.parse(dec.decode(body))
 }
 
 export async function decryptJSON(key: CryptoKey, blob: Uint8Array): Promise<unknown> {

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useConfirm } from '../components/Confirm'
 import { Sheet } from '../components/Sheet'
 import * as sync from '../sync/engine'
-import { Actions, Button, Card, cardPad, cn, ErrorText, Field, inputCls, LinkButton, Muted } from '../ui'
+import { Actions, Button, Card, cardPad, cn, ErrorText, Field, inputCls, LinkButton, Muted, Switch } from '../ui'
 
 const MIN_PASSWORD = 8
 
@@ -86,8 +86,8 @@ function SignIn({ busy }: { busy: boolean }) {
     <>
       <Block title="Как это работает">
         <Muted>
-          Данные шифруются на этом устройстве паролем, который знаете только вы, и в таком виде хранятся в облаке.
-          Прочитать их без пароля не может никто — ни разработчик, ни Google. На другом устройстве войдите в тот же аккаунт и введите пароль.
+          Войдите — данные сохранятся в облаке и появятся на любом устройстве, где вы войдёте в тот же аккаунт.
+          Другие пользователи их не видят. Чтобы их не мог прочитать вообще никто, кроме вас, можно включить шифрование паролем.
         </Muted>
       </Block>
       <Block title="Вход">
@@ -132,7 +132,7 @@ function Unlock({ busy, store }: { busy: boolean, store: Store }) {
   const [ask, confirmEl] = useConfirm()
   return (
     <Block title="Введите пароль шифрования">
-      <Muted>В облаке уже есть данные. Введите пароль, который придумали на первом устройстве.</Muted>
+      <Muted>Данные в облаке зашифрованы. Введите пароль шифрования, который вы придумали.</Muted>
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -160,7 +160,7 @@ function Unlock({ busy, store }: { busy: boolean, store: Store }) {
         <LinkButton
           className="text-expense"
           onClick={async () => {
-            if (await ask({ title: 'Удалить данные в облаке?', text: `Без пароля и кода их не открыть. Облако очистится, и туда уйдут данные с этого устройства (${ops(store.data.txs.length)}). На других устройствах всё останется как есть.`, action: 'Удалить' }))
+            if (await ask({ title: 'Удалить данные в облаке?', text: `Без пароля и кода их не открыть. Облако очистится, синхронизацию можно будет включить заново с данными этого устройства (${ops(store.data.txs.length)}). На других устройствах всё останется как есть.`, action: 'Удалить' }))
               void sync.deleteCloud()
           }}
         >
@@ -198,6 +198,7 @@ function RecoveryCode({ code }: { code: string }) {
 
 function Ready({ s }: { s: sync.SyncState }) {
   const [changing, setChanging] = useState(false)
+  const [encrypting, setEncrypting] = useState(false)
   const [ask, confirmEl] = useConfirm()
   return (
     <>
@@ -219,18 +220,32 @@ function Ready({ s }: { s: sync.SyncState }) {
         <Button disabled={s.busy} onClick={() => void sync.syncNow()}>Синхронизировать сейчас</Button>
         <Muted>Изменения отправляются сами через пару секунд, а при открытии приложения подтягиваются с других устройств.</Muted>
       </Block>
-      <Block title="Безопасность">
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Button onClick={() => setChanging(true)}>Сменить пароль шифрования</Button>
-          <Button
-            onClick={async () => {
-              if (await ask({ title: 'Новый код восстановления?', text: 'Старый код перестанет работать.', action: 'Создать' }))
-                void sync.renewRecoveryCode()
-            }}
-          >
-            Новый код восстановления
-          </Button>
-        </div>
+      <Block>
+        <Switch
+          checked={s.encrypted}
+          hint={s.encrypted ? 'Данные в облаке может прочитать только тот, кто знает пароль' : 'Сейчас данные защищены входом в аккаунт'}
+          onChange={async (on) => {
+            if (on)
+              setEncrypting(true)
+            else if (await ask({ title: 'Выключить шифрование?', text: 'Данные в облаке снова будут защищены только входом в аккаунт. Пароль и код восстановления перестанут быть нужны.', action: 'Выключить' }))
+              void sync.disableEncryption()
+          }}
+        >
+          Сквозное шифрование
+        </Switch>
+        {s.encrypted && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button onClick={() => setChanging(true)}>Сменить пароль</Button>
+            <Button
+              onClick={async () => {
+                if (await ask({ title: 'Новый код восстановления?', text: 'Старый код перестанет работать.', action: 'Создать' }))
+                  void sync.renewRecoveryCode()
+              }}
+            >
+              Новый код восстановления
+            </Button>
+          </div>
+        )}
       </Block>
       <Block>
         <div className="flex items-center justify-between gap-3">
@@ -248,10 +263,29 @@ function Ready({ s }: { s: sync.SyncState }) {
           Удалить данные из облака
         </Button>
       </Block>
+      {encrypting && (
+        <Sheet title="Сквозное шифрование" onClose={() => setEncrypting(false)}>
+          <div className="flex flex-col gap-4">
+            <Muted>
+              Данные будут шифроваться на устройстве перед отправкой — прочитать их не сможет никто, кроме вас, даже разработчик.
+              Пароль понадобится один раз на каждом новом устройстве. Восстановить его нельзя, но мы дадим код восстановления.
+            </Muted>
+            <NewPassword
+              action={s.busy ? 'Шифруем…' : 'Включить шифрование'}
+              busy={s.busy}
+              submit={async (p) => {
+                if (await sync.enableEncryption(p))
+                  setEncrypting(false)
+              }}
+            />
+            {s.error && <ErrorText>{s.error}</ErrorText>}
+          </div>
+        </Sheet>
+      )}
       {changing && (
         <Sheet title="Пароль шифрования" onClose={() => setChanging(false)}>
           <div className="flex flex-col gap-4">
-            <Muted>Данные не перешифровываются — меняется только пароль, которым открывается ключ. На других устройствах вводить его заново не нужно.</Muted>
+            <Muted>Меняется только пароль, которым открывается ключ. На уже подключённых устройствах вводить его заново не нужно.</Muted>
             <NewPassword
               action="Сменить пароль"
               busy={s.busy}
@@ -290,12 +324,9 @@ export function SyncPage({ store }: { store: Store }) {
   else if (s.phase === 'locked' && !s.cloud) {
     body = (
       <>
-        <Block title="Придумайте пароль шифрования">
-          <Muted>
-            Им шифруются данные перед отправкой. Он не хранится нигде, кроме вашей памяти, и восстановить его нельзя —
-            но после включения мы покажем код восстановления на этот случай.
-          </Muted>
-          <NewPassword action={s.busy ? 'Включаем…' : 'Включить синхронизацию'} busy={s.busy} submit={p => void sync.createVault(p)} />
+        <Block title="В облаке нет данных">
+          <Muted>{`Включите синхронизацию — в облако уйдут данные с этого устройства (${ops(store.data.txs.length)}).`}</Muted>
+          <Button variant="primary" disabled={s.busy} onClick={() => void sync.enableSync()}>{s.busy ? 'Включаем…' : 'Включить синхронизацию'}</Button>
         </Block>
         <Account email={s.email} />
       </>
