@@ -2,9 +2,8 @@ import type { PageProps } from './shared'
 import { useMemo, useState } from 'react'
 import { Donut } from '../components/Charts'
 import { IconArrowDown, IconArrowUp, IconSavings, IconStar } from '../components/Icons'
-import { TxList } from '../components/TxList'
 import { categoryColor, colorFor, hasOwnColor, money } from '../format'
-import { balance, byCategory, inStats, convert, monthKey, savedIn, shiftMonth, sortTxs, sumKind, todayISO, totalIn } from '../store'
+import { balance, byCategory, inStats, convert, monthKey, savedIn, shiftMonth, sumKind, todayISO, totalIn } from '../store'
 import { RecountSheet } from '../components/RecountSheet'
 import { Card, cardPad, cn, Empty, LinkButton, SectionTitle } from '../ui'
 import { MonthSwitch, ViewSwitch } from './shared'
@@ -15,14 +14,13 @@ const statTone = {
   saving: 'bg-saving/10 text-saving',
 }
 
-export default function HomePage({ store, month, setMonth, view, setView, openTx, newTx }: PageProps) {
+export default function HomePage({ store, month, setMonth, view, setView, newTx }: PageProps) {
   const { data } = store
   const fmt = (n: number, signed = false) => money(data, n, view, signed)
   const [recount, setRecount] = useState(false)
 
   // «Серые» записи (например, пересчёт без учёта) меняют остатки, но не входят в итоги и графики
   const countable = useMemo(() => data.txs.filter(inStats), [data.txs])
-  const monthAll = useMemo(() => data.txs.filter(t => monthKey(t.date) === month), [data.txs, month])
   const monthTxs = useMemo(() => countable.filter(t => monthKey(t.date) === month), [countable, month])
   const s = useMemo(() => {
     const income = sumKind(data, monthTxs, 'income', view)
@@ -51,9 +49,8 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
       free: totalIn(data, view, a => !a.savings),
       stash: totalIn(data, view, a => a.savings),
       cats,
-      recent: sortTxs(monthAll).slice(0, 6),
     }
-  }, [data, monthTxs, monthAll, view])
+  }, [data, monthTxs, view])
 
   // Темп месяца: средний расход в день, прогноз до конца месяца, сравнение с прошлым месяцем на тот же день
   const pace = useMemo(() => {
@@ -75,7 +72,6 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
     }
   }, [data, countable, month, view, s.expense])
 
-
   const stats = [
     { key: 'income', label: 'Доходы', value: fmt(s.income), icon: <IconArrowDown />, onClick: () => newTx({ kind: 'income' }) },
     { key: 'expense', label: 'Расходы', value: fmt(s.expense), icon: <IconArrowUp />, onClick: () => newTx({ kind: 'expense' }) },
@@ -84,7 +80,6 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
 
   return (
     <>
-
       {data.accounts.length > 0 && (
         <section>
           <SectionTitle
@@ -171,13 +166,6 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
         <SectionTitle>Куда ушли деньги</SectionTitle>
         {s.cats.length ? <Donut items={s.cats} total={s.expense} fmt={fmt} /> : <Empty>В этом месяце расходов нет</Empty>}
       </Card>
-
-      <section>
-        <SectionTitle action={monthAll.length > s.recent.length ? <a href="#/history" className="text-sm font-medium underline decoration-line underline-offset-4">Все</a> : undefined}>
-          Последние операции
-        </SectionTitle>
-        <TxList txs={s.recent} data={data} view={view} onOpen={openTx} empty="Добавьте первую операцию кнопкой «+»" />
-      </section>
 
       {recount && <RecountSheet store={store} view={view} onClose={() => setRecount(false)} />}
     </>
