@@ -622,6 +622,24 @@ export function balanceSeries(data: Data, accountId: string, from: string, to: s
   return out
 }
 
+/**
+ * Сколько пришло на счёт и ушло с него за период (переводы — тоже движение денег).
+ * Пересчёт не учитывается: это поправка остатка, а не деньги, которые пришли или ушли.
+ */
+export function accountFlows(data: Data, accountId: string, from: string, to: string): { inc: number, out: number } {
+  let inc = 0
+  let out = 0
+  for (const t of data.txs) {
+    if (t.date < from || t.date > to || isRecount(t))
+      continue
+    const d = effect(t, accountId)
+    if (d > 0)
+      inc += d
+    else out -= d
+  }
+  return { inc: Math.round(inc * 100) / 100, out: Math.round(out * 100) / 100 }
+}
+
 export function balance(data: Data, accountId: string, excludeTxId?: string): number {
   let b = accountOf(data, accountId)?.initial ?? 0
   for (const t of data.txs) {

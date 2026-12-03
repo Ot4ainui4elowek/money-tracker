@@ -3,7 +3,7 @@ import type { Account, AccountView, Data } from '../store'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { colorVar, isColorKey, money, symbolOf } from '../format'
 import { iconOf } from '../icons'
-import { ACCOUNT_SIZES, balance, balanceSeries, convert, todayISO, viewOf } from '../store'
+import { ACCOUNT_SIZES, accountFlows, balance, balanceSeries, convert, todayISO, viewOf } from '../store'
 import { cn } from '../ui'
 import { IconSavings, IconStar } from './Icons'
 
@@ -88,11 +88,9 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
   }, [revealed])
 
   const today = todayISO()
-  const series = useMemo(
-    () => (v.chart || v.delta ? balanceSeries(data, a.id, `${today.slice(0, 8)}01`, today) : []),
-    [v.chart, v.delta, data, a.id, today],
-  )
-  const delta = series.length ? Math.round((series[series.length - 1] - series[0]) * 100) / 100 : 0
+  const monthStart = `${today.slice(0, 8)}01`
+  const series = useMemo(() => (v.chart ? balanceSeries(data, a.id, monthStart, today) : []), [v.chart, data, a.id, monthStart, today])
+  const flows = useMemo(() => (v.delta ? accountFlows(data, a.id, monthStart, today) : null), [v.delta, data, a.id, monthStart, today])
   const monthName = new Date(`${today}T00:00:00`).toLocaleString('ru', { month: 'long' })
   const muted = solid ? 'text-on-color/70' : 'text-muted'
   const Icon = v.icon ? iconOf(v.icon) : null
@@ -141,14 +139,15 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
           <span className={cn('text-xs tabular-nums', muted)}>{`${Math.round(pct)}% из ${amount(data, a.target, a.currency, v.round)}`}</span>
         </span>
       )}
-      {v.delta && !hidden && (
-        <span className={cn('text-xs tabular-nums', muted)}>
-          {delta === 0
-            ? `без изменений за ${monthName}`
+      {flows && !hidden && (
+        <span className={cn('flex flex-wrap gap-x-2 text-xs tabular-nums', muted, row || v.align === 'start' ? 'justify-start' : v.align === 'center' ? 'justify-center' : 'justify-end')}>
+          {flows.inc === 0 && flows.out === 0
+            ? `без движений за ${monthName}`
             : (
                 <>
-                  <span className={solid ? 'font-medium text-on-color' : delta > 0 ? 'text-income' : 'text-expense'}>{`${delta > 0 ? '▲' : '▼'} ${amount(data, delta, a.currency, v.round, true)}`}</span>
-                  {` за ${monthName}`}
+                  {flows.inc > 0 && <span className={solid ? 'font-medium text-on-color' : 'text-income'} title="Пришло">{`+${amount(data, flows.inc, a.currency, v.round)}`}</span>}
+                  {flows.out > 0 && <span className={solid ? 'font-medium text-on-color' : 'text-expense'} title="Ушло">{`−${amount(data, flows.out, a.currency, v.round)}`}</span>}
+                  <span>{`за ${monthName}`}</span>
                 </>
               )}
         </span>

@@ -94,7 +94,7 @@ function ViewEditor({ store, d, set }: { store: Store, d: AccountDraft, set: (p:
               <span className="text-sm text-muted">Показывать</span>
               {d.savings && <Switch checked={v.progress} onChange={progress => setView({ progress })} hint={target > 0 ? undefined : 'Задайте цель копилки выше'}>Прогресс к цели</Switch>}
               <Switch checked={v.chart} onChange={chart => setView({ chart })} hint="Остаток по дням с начала месяца">График за месяц</Switch>
-              <Switch checked={v.delta} onChange={delta => setView({ delta })} hint="Насколько вырос или уменьшился остаток">Изменение за месяц</Switch>
+              <Switch checked={v.delta} onChange={delta => setView({ delta })} hint="Сколько пришло и ушло с 1-го числа, без пересчётов">Пришло и ушло за месяц</Switch>
               <Switch checked={v.privacy} onChange={privacy => setView({ privacy })} hint="Вместо суммы «••••», нажатие показывает её на 10 секунд">Скрывать сумму</Switch>
               <Seg label="Расположение" value={v.layout} onChange={layout => setView({ layout })} options={[{ value: 'stack', label: 'Обычно' }, { value: 'amount-first', label: 'Сумма сверху' }, { value: 'row', label: 'Строка' }]} />
               {v.layout !== 'row' && <Seg label="Выравнивание" value={v.align} onChange={align => setView({ align })} options={[{ value: 'start', label: 'Слева' }, { value: 'center', label: 'По центру' }, { value: 'end', label: 'Справа' }]} />}
