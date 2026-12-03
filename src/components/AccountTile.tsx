@@ -156,7 +156,7 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
       className={cn(
         'flex w-full min-w-0 flex-col gap-0.5 rounded-lg border transition-[background-color,border-color,color,transform] duration-300 active:scale-98',
         row ? 'items-stretch text-left' : ALIGN[v.align],
-        v.privacy && (row || v.align !== 'end' ? 'pr-12' : 'pl-12'),
+        v.privacy && 'pr-12',
         big ? 'gap-1 p-4' : 'p-3.5',
         solid ? 'bg-(--c) text-on-color' : tint ? 'bg-(--c)/10' : v.bg === 'none' ? 'bg-transparent' : 'bg-surface',
         !v.border ? 'border-transparent' : solid ? 'border-(--c)' : tint ? 'border-(--c)/30' : 'border-line',
@@ -202,8 +202,7 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
           aria-label={revealed ? 'Скрыть сумму' : 'Показать сумму'}
           aria-pressed={revealed}
           className={cn(
-            'absolute top-2 grid size-8 place-items-center rounded-full transition active:scale-90 after:absolute after:-inset-1',
-            row || v.align !== 'end' ? 'right-2' : 'left-2',
+            'absolute right-2 bottom-2 grid size-8 place-items-center rounded-full transition active:scale-90 after:absolute after:-inset-1',
             solid ? 'bg-on-color/15 text-on-color' : 'bg-fg/10 text-muted hover:text-fg',
           )}
         >
