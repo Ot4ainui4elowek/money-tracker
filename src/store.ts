@@ -74,8 +74,8 @@ export interface AccountView {
   hidden?: boolean
   /** Во всю строку, а не половину */
   wide?: boolean
-  /** Размер суммы */
-  size?: 'md' | 'lg' | 'xl'
+  /** Размер суммы, от S до 3XL (md = M, по умолчанию) */
+  size?: AccountSize
   /** Фон: нет, обычный, оттенок цвета счёта или заливка цветом */
   bg?: 'none' | 'plain' | 'tint' | 'solid'
   /** Рамка */
@@ -104,6 +104,9 @@ export interface AccountView {
   privacy?: boolean
 }
 
+export const ACCOUNT_SIZES = ['sm', 'md', 'lg', 'xl', '2xl', '3xl'] as const
+export type AccountSize = typeof ACCOUNT_SIZES[number]
+
 /** Вид с подставленными значениями по умолчанию. */
 export function viewOf(a: Account): Required<AccountView> {
   const v = a.view ?? {}
@@ -128,7 +131,7 @@ export function viewOf(a: Account): Required<AccountView> {
 }
 
 const VIEW_ENUMS: Record<string, readonly string[]> = {
-  size: ['md', 'lg', 'xl'],
+  size: ACCOUNT_SIZES,
   bg: ['none', 'plain', 'tint', 'solid'],
   layout: ['stack', 'amount-first', 'row'],
   align: ['start', 'center', 'end'],

@@ -1,4 +1,4 @@
-import type { Account, AccountView, Store } from '../store'
+import type { Account, AccountSize, AccountView, Store } from '../store'
 import type { PageProps } from './shared'
 import { useState } from 'react'
 import { AccountTile } from '../components/AccountTile'
@@ -9,7 +9,7 @@ import { ColorPicker } from '../components/ColorPicker'
 import { RecountSheet } from '../components/RecountSheet'
 import { Sheet } from '../components/Sheet'
 import { formatRate, money, parseAmount, symbolOf } from '../format'
-import { balance, convert, totalIn, uid, viewOf } from '../store'
+import { ACCOUNT_SIZES, balance, convert, totalIn, uid, viewOf } from '../store'
 import { Actions, Button, Card, cardPad, Check, cn, Empty, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Segmented, Suffix, Switch } from '../ui'
 import { Totals } from './shared'
 
@@ -23,6 +23,25 @@ function cleanView(v: AccountView, hasColor: boolean): { view?: AccountView } {
 }
 
 const ACCOUNT_ICONS = ['wallet', 'credit-card', 'banknote', 'coins', 'piggy-bank', 'landmark', 'hand-coins', 'briefcase', 'house', 'car', 'plane', 'gift', 'gem', 'smartphone', 'graduation', 'award']
+
+const SIZE_LABEL: Record<AccountSize, string> = { 'sm': 'S', 'md': 'M', 'lg': 'L', 'xl': 'XL', '2xl': '2XL', '3xl': '3XL' }
+
+/** Размер суммы: − / + как у счётчика, по шкале S … 3XL. */
+function SizeStepper({ value, onChange }: { value: AccountSize, onChange: (v: AccountSize) => void }) {
+  const i = ACCOUNT_SIZES.indexOf(value)
+  const step = (d: number) => onChange(ACCOUNT_SIZES[Math.min(ACCOUNT_SIZES.length - 1, Math.max(0, i + d))])
+  const btn = 'grid size-11 place-items-center rounded-full bg-surface-2 text-xl transition active:scale-90 disabled:opacity-40'
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm">Размер суммы</span>
+      <div className="flex items-center gap-2" role="group" aria-label="Размер суммы">
+        <button type="button" className={btn} onClick={() => step(-1)} disabled={i <= 0} aria-label="Меньше">−</button>
+        <output className="w-12 text-center font-semibold tabular-nums" aria-live="polite">{SIZE_LABEL[value]}</output>
+        <button type="button" className={btn} onClick={() => step(1)} disabled={i >= ACCOUNT_SIZES.length - 1} aria-label="Больше">+</button>
+      </div>
+    </div>
+  )
+}
 
 /** Подпись над сегментом. */
 function Seg<T extends string>({ label, value, onChange, options }: { label: string, value: T, onChange: (v: T) => void, options: { value: T, label: string }[] }) {
@@ -56,7 +75,7 @@ function ViewEditor({ store, d, set }: { store: Store, d: AccountDraft, set: (p:
           </div>
           <ColorPicker value={d.color} onChange={c => set({ color: c, view: { ...v, bg: c ? (v.bg === 'plain' ? 'tint' : v.bg) : (v.bg === 'tint' || v.bg === 'solid' ? 'plain' : v.bg) } })} label="Цвет" emptyLabel="Нет" />
           <Seg label="Ширина" value={v.wide ? 'full' : 'half'} onChange={w => setView({ wide: w === 'full' })} options={[{ value: 'half', label: 'Половина' }, { value: 'full', label: 'Вся строка' }]} />
-          <Seg label="Размер суммы" value={v.size} onChange={size => setView({ size })} options={[{ value: 'md', label: 'Обычный' }, { value: 'lg', label: 'Крупный' }, { value: 'xl', label: 'Огромный' }]} />
+          <SizeStepper value={v.size} onChange={size => setView({ size })} />
           <Seg
             label="Фон"
             value={bgValue}

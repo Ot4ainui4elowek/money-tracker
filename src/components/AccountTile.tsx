@@ -1,13 +1,13 @@
 import type { CSSProperties } from 'react'
 import type { Account, AccountView, Data } from '../store'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { colorVar, isColorKey, money, symbolOf } from '../format'
 import { iconOf } from '../icons'
-import { balance, balanceSeries, convert, todayISO, viewOf } from '../store'
+import { ACCOUNT_SIZES, balance, balanceSeries, convert, todayISO, viewOf } from '../store'
 import { cn } from '../ui'
 import { IconSavings, IconStar } from './Icons'
 
-const AMOUNT = { md: 'text-lg', lg: 'text-2xl', xl: 'text-3xl' } as const
+const AMOUNT = { 'sm': 'text-base', 'md': 'text-lg', 'lg': 'text-2xl', 'xl': 'text-3xl', '2xl': 'text-4xl', '3xl': 'text-5xl' } as const
 const WEIGHT = { bold: 'font-semibold tracking-tight', light: 'font-light tracking-tight', mono: 'font-mono font-medium' } as const
 const ALIGN = { start: 'items-start text-left', center: 'items-center text-center', end: 'items-end text-right' } as const
 
@@ -53,7 +53,28 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
   const color = isColorKey(a.color) ? colorVar(a.color!) : ''
   const solid = v.bg === 'solid' && !!color
   const tint = v.bg === 'tint' && !!color
-  const big = v.size !== 'md'
+  const big = v.size !== 'md' && v.size !== 'sm'
+  // Крупная сумма в узкой плитке не обрезается, а уменьшается на шаг-другой, пока не влезет целиком
+  const sumRef = useRef<HTMLElement>(null)
+  const [fit, setFit] = useState<typeof v.size>(v.size)
+  useLayoutEffect(() => {
+    const el = sumRef.current
+    if (!el)
+      return
+    const measure = () => {
+      let i = ACCOUNT_SIZES.indexOf(v.size)
+      for (; i > 0; i--) {
+        el.className = el.className.replace(/\btext-(base|lg|2xl|3xl|4xl|5xl)\b/, AMOUNT[ACCOUNT_SIZES[i]])
+        if (el.scrollWidth <= el.clientWidth)
+          break
+      }
+      setFit(ACCOUNT_SIZES[i])
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el.parentElement ?? el)
+    return () => ro.disconnect()
+  })
   const row = v.layout === 'row'
   const [revealed, setRevealed] = useState(false)
   const hidden = v.privacy && !revealed
@@ -94,9 +115,10 @@ export function AccountTile({ data, account: a, view, preview, onClick }: {
 
   const sum = (
     <strong
+      ref={sumRef}
       className={cn(
-        'max-w-full truncate tabular-nums transition-colors',
-        AMOUNT[v.size],
+        'max-w-full overflow-hidden whitespace-nowrap tabular-nums transition-colors',
+        AMOUNT[fit],
         WEIGHT[v.weight],
         solid ? 'text-on-color' : b < 0 ? 'text-expense' : v.colorText && color ? 'text-(--c)' : a.savings && !color && 'text-saving',
       )}
