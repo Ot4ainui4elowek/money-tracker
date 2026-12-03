@@ -2,7 +2,7 @@ import type { Store } from '../store'
 import { useState } from 'react'
 import { money, parseAmount, symbolOf } from '../format'
 import { balance, convert, todayISO } from '../store'
-import { Actions, Button, cn, Field, inputCls, Muted, Suffix } from '../ui'
+import { Actions, Button, Check, cn, Field, inputCls, Muted, Suffix } from '../ui'
 import { IconSavings } from './Icons'
 import { Sheet } from './Sheet'
 
@@ -23,6 +23,8 @@ export function RecountSheet({ store, view, onClose }: { store: Store, view: str
   const { data } = store
   const [values, setValues] = useState<Record<string, string>>({})
   const [date, setDate] = useState(todayISO())
+  // По умолчанию пересчёт «серый»: остаток исправляется, статистика не искажается
+  const [counted, setCounted] = useState(false)
 
   const rows = data.accounts.map((a) => {
     const now = balance(data, a.id)
@@ -42,12 +44,12 @@ export function RecountSheet({ store, view, onClose }: { store: Store, view: str
           e.preventDefault()
           if (!changed.length)
             return
-          store.recount(Object.fromEntries(changed.map(r => [r.a.id, r.fact!])), date || todayISO())
+          store.recount(Object.fromEntries(changed.map(r => [r.a.id, r.fact!])), date || todayISO(), counted)
           navigator.vibrate?.(10)
           onClose()
         }}
       >
-        <Muted>Впишите, сколько денег на самом деле. Недостача запишется расходом, излишек — доходом в категории «Пересчёт». Пустые счета не меняются.</Muted>
+        <Muted>Впишите, сколько денег на самом деле. Разница запишется в категорию «Пересчёт»: недостача — расходом, излишек — доходом. Пустые счета не меняются.</Muted>
 
         <ul className="flex flex-col gap-3">
           {rows.map(({ a, now, diff }) => (
@@ -87,6 +89,15 @@ export function RecountSheet({ store, view, onClose }: { store: Store, view: str
         <Field label="Дата пересчёта">
           <input className={inputCls} type="date" value={date} onChange={e => setDate(e.target.value)} required />
         </Field>
+
+        <div className="flex flex-col gap-1">
+          <Check checked={counted} onChange={setCounted}>Учитывать в статистике</Check>
+          <Muted>
+            {counted
+              ? 'Разница войдёт в доходы, расходы и графики.'
+              : 'Серая запись: остатки счетов исправятся, но в доходы, расходы и графики разница не попадёт.'}
+          </Muted>
+        </div>
 
         {changed.length > 0 && (
           <div className="grid grid-cols-2 gap-2">

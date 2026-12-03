@@ -43,6 +43,8 @@ export interface Tx {
   date: string
   note: string
   createdAt: number
+  /** «Серая» запись: меняет остаток счёта, но не входит в статистику (итоги месяца, графики) */
+  excluded?: boolean
 }
 
 /** Категория хранится отдельно: переименование меняет все операции сразу. */
@@ -182,7 +184,7 @@ export function parseData(raw: unknown): Data {
         }
         category = byName.get(key)!
       }
-      return { ...t, category, id: String(t.id || uid()), note: String(t.note ?? ''), createdAt: num(t.createdAt, Date.now()) }
+      return { ...t, category, id: String(t.id || uid()), note: String(t.note ?? ''), createdAt: num(t.createdAt, Date.now()), excluded: t.excluded === true ? true : undefined }
     })
 
   return {
@@ -307,7 +309,7 @@ export function useStore() {
     saveCategory: (c: Category) => update(d => ({ ...d, categories: upsert(d.categories, c) })),
     deleteCategory: (id: string) => update(d => ({ ...d, categories: d.categories.filter(c => c.id !== id) })),
     /** Пересчёт: факт по счетам → разница уходит в расход или доход «Пересчёт» */
-    recount: (actual: Record<string, number>, date: string) => update(d => applyRecount(d, actual, date)),
+    recount: (actual: Record<string, number>, date: string, counted: boolean) => update(d => applyRecount(d, actual, date, counted)),
     replace: (d: Data) => setData(d),
     reset: () => setData(emptyData()),
   }), [data, error, update])
@@ -318,11 +320,14 @@ export const RECOUNT_CATEGORY = { expense: 'recount-expense', income: 'recount-i
 /** Операция создана пересчётом денег */
 export const isRecount = (t: Tx) => t.kind !== 'transfer' && t.category === RECOUNT_CATEGORY[t.kind]
 
+/** Операция входит в статистику (не «серая») */
+export const inStats = (t: Tx) => !t.excluded
+
 /**
  * Пересчёт денег. actual — сколько на самом деле на каждом счёте (в валюте счёта).
  * Недостача становится расходом, излишек — доходом в категории «Пересчёт» (категорию можно переименовать).
  */
-export function applyRecount(d: Data, actual: Record<string, number>, date: string): Data {
+export function applyRecount(d: Data, actual: Record<string, number>, date: string, counted = false): Data {
   const txs: Tx[] = []
   const now = Date.now()
   for (const a of d.accounts) {
@@ -333,7 +338,7 @@ export function applyRecount(d: Data, actual: Record<string, number>, date: stri
     if (!diff)
       continue
     const kind = diff < 0 ? 'expense' : 'income'
-    txs.push({ id: uid(), kind, accountId: a.id, amount: Math.abs(diff), category: RECOUNT_CATEGORY[kind], date, note: 'Пересчёт', createdAt: now + txs.length })
+    txs.push({ id: uid(), kind, accountId: a.id, amount: Math.abs(diff), category: RECOUNT_CATEGORY[kind], date, note: '', createdAt: now + txs.length, ...(counted ? {} : { excluded: true }) })
   }
   if (!txs.length)
     return d

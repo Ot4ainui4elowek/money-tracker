@@ -4,12 +4,10 @@ import { Donut, MonthBars } from '../components/Charts'
 import { IconArrowDown, IconArrowUp, IconSavings, IconStar } from '../components/Icons'
 import { TxList } from '../components/TxList'
 import { categoryColor, colorFor, money } from '../format'
-import { balance, byCategory, isRecount, convert, monthKey, savedIn, shiftMonth, sortTxs, sumKind, todayISO, totalIn } from '../store'
+import { balance, byCategory, inStats, convert, monthKey, savedIn, shiftMonth, sortTxs, sumKind, todayISO, totalIn } from '../store'
 import { RecountSheet } from '../components/RecountSheet'
-import { Card, cardPad, Check, cn, Empty, LinkButton, SectionTitle } from '../ui'
+import { Card, cardPad, cn, Empty, LinkButton, SectionTitle } from '../ui'
 import { MonthSwitch, ViewSwitch } from './shared'
-
-const RECOUNT_KEY = 'money-tracker:with-recount'
 
 const statTone = {
   income: 'bg-income/10 text-income',
@@ -22,10 +20,8 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
   const fmt = (n: number, signed = false) => money(data, n, view, signed)
   const [recount, setRecount] = useState(false)
 
-  // Пересчёт можно исключить из итогов и графиков (выбор запоминается на устройстве)
-  const [withRecount, setWithRecount] = useState(() => localStorage.getItem(RECOUNT_KEY) !== 'off')
-  const hasRecount = useMemo(() => data.txs.some(isRecount), [data.txs])
-  const countable = useMemo(() => (withRecount ? data.txs : data.txs.filter(t => !isRecount(t))), [data.txs, withRecount])
+  // «Серые» записи (например, пересчёт без учёта) меняют остатки, но не входят в итоги и графики
+  const countable = useMemo(() => data.txs.filter(inStats), [data.txs])
   const monthAll = useMemo(() => data.txs.filter(t => monthKey(t.date) === month), [data.txs, month])
   const monthTxs = useMemo(() => countable.filter(t => monthKey(t.date) === month), [countable, month])
   const s = useMemo(() => {
@@ -125,19 +121,6 @@ export default function HomePage({ store, month, setMonth, view, setView, openTx
       )}
 
       <MonthSwitch month={month} setMonth={setMonth} />
-      {hasRecount && (
-        <div className="-my-3">
-          <Check
-            checked={withRecount}
-            onChange={(v) => {
-              setWithRecount(v)
-              localStorage.setItem(RECOUNT_KEY, v ? 'on' : 'off')
-            }}
-          >
-            Учитывать пересчёт в итогах и графиках
-          </Check>
-        </div>
-      )}
 
       <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
         <div className="flex items-center justify-between gap-3">

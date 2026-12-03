@@ -2,8 +2,8 @@ import type { FormEvent, ReactNode } from 'react'
 import type { Data, Kind, Store, Tx } from '../store'
 import { useState } from 'react'
 import { formatRate, money, parseAmount, symbolOf } from '../format'
-import { accountOf, balance, convert, todayISO, uid } from '../store'
-import { Actions, Button, Chip, Chips, ErrorText, Field, inputCls, LinkButton, Segmented, Suffix } from '../ui'
+import { accountOf, balance, convert, isRecount, todayISO, uid } from '../store'
+import { Actions, Button, Check, Chip, Chips, ErrorText, Field, inputCls, LinkButton, Muted, Segmented, Suffix } from '../ui'
 import { CategorySheet } from './Categories'
 import { CategoryIcon } from './CategoryIcon'
 import { IconPlus, IconSavings } from './Icons'
@@ -66,6 +66,9 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   const [date, setDate] = useState(tx?.date ?? todayISO())
   const [note, setNote] = useState(tx?.note ?? '')
   const [error, setError] = useState('')
+  const [excluded, setExcluded] = useState(tx?.excluded === true)
+  // Тумблер статистики — у записей пересчёта (и у уже «серых» записей)
+  const canExclude = !!tx && (isRecount(tx) || tx.excluded === true) && kind !== 'transfer'
   const [newCat, setNewCat] = useState(false)
   const [newCatId, setNewCatId] = useState(uid)
 
@@ -112,6 +115,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
       date: date || todayISO(),
       note: note.trim(),
       createdAt: tx?.createdAt ?? Date.now(),
+      ...(canExclude && excluded ? { excluded: true } : {}),
     })
     navigator.vibrate?.(10)
     onClose()
@@ -241,6 +245,13 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
             <input className={inputCls} placeholder="Необязательно" value={note} onChange={e => setNote(e.target.value)} maxLength={120} />
           </Field>
         </div>
+
+        {canExclude && (
+          <div className="flex flex-col gap-1">
+            <Check checked={!excluded} onChange={v => setExcluded(!v)}>Учитывать в статистике</Check>
+            <Muted>{excluded ? 'Серая запись: меняет остаток счёта, но не входит в доходы, расходы и графики.' : 'Входит в доходы, расходы и графики.'}</Muted>
+          </div>
+        )}
 
         {error && <ErrorText>{error}</ErrorText>}
 
