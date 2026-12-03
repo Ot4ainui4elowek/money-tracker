@@ -102,6 +102,8 @@
 
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
 @utility pt-safe { padding-top: env(safe-area-inset-top, 0px); }
+@utility top-safe { top: env(safe-area-inset-top, 0px); }
+@utility h-safe-top { height: env(safe-area-inset-top, 0px); }
 @utility max-h-sheet { max-height: 92dvh; }
 /* бегунок сегмента: ширина одного варианта, сдвиг на номер выбранного (с учётом зазора 4px) */
 @utility seg-thumb {

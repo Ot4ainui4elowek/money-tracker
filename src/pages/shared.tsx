@@ -3,7 +3,8 @@ import type { Data, Store, Tx } from '../store'
 import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { monthTitle, symbolOf } from '../format'
 import { monthKey, shiftMonth, todayISO } from '../store'
-import { IconButton } from '../ui'
+import { useEffect, useRef, useState } from 'react'
+import { cn, IconButton } from '../ui'
 
 export interface PageProps {
   store: Store
@@ -18,15 +19,39 @@ export interface PageProps {
   sub: string
 }
 
+/**
+ * Переключатель месяца. Прилипает к верху экрана при прокрутке (под вырезом iPhone);
+ * когда прилип — получает фон до самого верха и тонкую линию снизу.
+ */
 export function MonthSwitch({ month, setMonth }: { month: string, setMonth: (m: string) => void }) {
   const current = monthKey(todayISO())
+  const ref = useRef<HTMLDivElement>(null)
+  const [stuck, setStuck] = useState(false)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !('IntersectionObserver' in window))
+      return
+    // прилипший блок выходит за поле наблюдения на 1px сверху — так и узнаём, что он прилип
+    const top = Number.parseFloat(getComputedStyle(el).top) || 0
+    const io = new IntersectionObserver(([e]) => setStuck(e.intersectionRatio < 1 && e.boundingClientRect.top <= top + 1), { rootMargin: `${-top - 1}px 0px 0px 0px`, threshold: [1] })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+
   return (
-    <div className="flex items-center justify-between gap-2">
-      <IconButton onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Предыдущий месяц"><IconChevronLeft /></IconButton>
-      <button type="button" className="h-11 rounded-md px-3 text-lg font-semibold" onClick={() => setMonth(current)} aria-label="Вернуться к текущему месяцу" disabled={month === current}>
-        {monthTitle(month)}
-      </button>
-      <IconButton onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Следующий месяц"><IconChevronRight /></IconButton>
+    <div
+        ref={ref}
+        className={cn(
+          'sticky top-safe z-20 -mx-4 -my-2 flex items-center justify-between gap-2 border-b bg-bg px-4 py-2 transition-colors duration-300 md:-mx-6 md:px-6',
+          stuck ? 'border-line before:absolute before:inset-x-0 before:bottom-full before:h-safe-top before:bg-bg' : 'border-transparent',
+        )}
+      >
+        <IconButton onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Предыдущий месяц"><IconChevronLeft /></IconButton>
+        <button type="button" className="h-11 rounded-md px-3 text-lg font-semibold" onClick={() => setMonth(current)} aria-label="Вернуться к текущему месяцу" disabled={month === current}>
+          {monthTitle(month)}
+        </button>
+        <IconButton onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Следующий месяц"><IconChevronRight /></IconButton>
     </div>
   )
 }
