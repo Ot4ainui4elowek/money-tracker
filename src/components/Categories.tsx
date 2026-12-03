@@ -59,7 +59,7 @@ export function CategorySheet({ store, cat, onClose, onSaved }: { store: Store, 
 
         <fieldset className="flex min-w-0 flex-col">
           <legend className="mb-2 text-sm text-muted">Иконка</legend>
-          <div className="-mx-1 flex max-h-80 flex-col gap-4 overflow-y-auto px-1 py-1" style={{ '--c': color } as CSSProperties}>
+          <div className="flex max-h-80 touch-pan-y flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-1" style={{ '--c': color } as CSSProperties}>
             {ICON_GROUPS.map(g => (
               <div key={g.title} className="flex flex-col gap-2">
                 <span className="text-xs font-medium text-muted">{g.title}</span>

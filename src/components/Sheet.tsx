@@ -34,7 +34,7 @@ export function Sheet({ title, onClose, children }: { title: string, onClose: ()
           onClose()
       }}
     >
-      <div className="max-h-sheet overflow-y-auto px-4 pt-2 pb-safe md:px-6 md:pt-5">
+      <div className="max-h-sheet touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-2 pb-safe md:px-6 md:pt-5">
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line md:hidden" aria-hidden="true" />
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{title}</h2>

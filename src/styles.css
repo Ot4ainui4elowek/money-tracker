@@ -81,7 +81,8 @@
   :root { color-scheme: light dark; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
   html { @apply overflow-x-clip bg-bg font-sans text-fg antialiased; }
   html.no-scroll { @apply overflow-hidden; }
-  body { @apply min-h-dvh overflow-x-clip overscroll-none; }
+  /* Только вертикальная прокрутка: страницу и блоки нельзя потянуть вбок */
+  body { @apply min-h-dvh touch-pan-y overflow-x-clip overscroll-none; }
   button:not(:disabled) { @apply cursor-pointer; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-fg; }
   /* 16px в полях: iOS не увеличивает страницу при фокусе */
