@@ -6,12 +6,12 @@ const W = 360
 const H = 232
 const CX = W / 2
 const CY = H / 2
-const R = 58
-const GAP = 15 // минимальное расстояние между подписями по вертикали
+const R = 52
+const GAP = 17 // минимальное расстояние между подписями по вертикали
 
 interface Part { key: string, name: string, value: number, color: string }
 
-const short = (s: string) => (s.length > 13 ? `${s.slice(0, 12)}…` : s)
+const short = (s: string) => (s.length > 10 ? `${s.slice(0, 9)}…` : s)
 
 /** Подписи-выноски: справа и слева от кольца, без наложений. */
 function layoutLabels(parts: Part[], total: number) {
@@ -24,11 +24,11 @@ function layoutLabels(parts: Part[], total: number) {
     return {
       p,
       right: cos >= 0,
-      x1: CX + (R + 10) * cos,
-      y1: CY + (R + 10) * sin,
-      x2: CX + (R + 20) * cos,
-      y2: CY + (R + 20) * sin,
-      y: CY + (R + 20) * sin,
+      x1: CX + (R + 9) * cos,
+      y1: CY + (R + 9) * sin,
+      x2: CX + (R + 18) * cos,
+      y2: CY + (R + 18) * sin,
+      y: CY + (R + 18) * sin,
     }
   })
   for (const side of [true, false]) {
@@ -48,7 +48,7 @@ export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: numb
   const c = 2 * Math.PI * R
   const top = items.slice(0, 6)
   const rest = items.slice(6).reduce((s, i) => s + i.value, 0)
-  const parts = rest > 0 ? [...top, { key: 'rest', name: 'Остальное', value: rest, color: REST_COLOR }] : top
+  const parts = rest > 0 ? [...top, { key: 'rest', name: 'Другое', value: rest, color: REST_COLOR }] : top
   const labels = total > 0 ? layoutLabels(parts, total) : []
   const pct = (v: number) => Math.round((v / total) * 100)
   let offset = 0
@@ -58,7 +58,7 @@ export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: numb
       <figure className="relative m-0 w-full max-w-md" aria-label={`Расходы за месяц: ${fmt(total)}`}>
         <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full overflow-visible" aria-hidden="true">
           <g transform={`rotate(-90 ${CX} ${CY})`}>
-            <circle cx={CX} cy={CY} r={R} fill="none" strokeWidth="16" className="stroke-surface-2" />
+            <circle cx={CX} cy={CY} r={R} fill="none" strokeWidth="14" className="stroke-surface-2" />
             {total > 0 && parts.map((p) => {
               const len = (p.value / total) * c
               const el = (
@@ -68,7 +68,7 @@ export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: numb
                   cy={CY}
                   r={R}
                   fill="none"
-                  strokeWidth="16"
+                  strokeWidth="14"
                   strokeDasharray={`${Math.max(len - 2, 0.5)} ${c}`}
                   strokeDashoffset={-offset}
                   style={{ stroke: p.color }}
@@ -80,12 +80,12 @@ export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: numb
             })}
           </g>
           {labels.map(({ p, right, x1, y1, x2, y2, y }) => {
-            const xEnd = right ? CX + R + 34 : CX - R - 34
+            const xEnd = right ? CX + R + 28 : CX - R - 28
             return (
               <g key={p.key} className="animate-fade">
                 <polyline points={`${x1},${y1} ${x2},${y2} ${xEnd},${y}`} fill="none" strokeWidth="1" style={{ stroke: p.color }} />
                 <circle cx={x1} cy={y1} r="2" style={{ fill: p.color }} />
-                <text x={right ? xEnd + 4 : xEnd - 4} y={y} dominantBaseline="middle" textAnchor={right ? 'start' : 'end'} className="fill-fg text-xs">
+                <text x={right ? xEnd + 4 : xEnd - 4} y={y} dominantBaseline="middle" textAnchor={right ? 'start' : 'end'} className="fill-fg text-sm">
                   {right
                     ? (
                         <>

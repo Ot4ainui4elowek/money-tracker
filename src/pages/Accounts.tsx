@@ -2,7 +2,7 @@ import type { Account, Store } from '../store'
 import type { PageProps } from './shared'
 import { useState } from 'react'
 import { Progress } from '../components/Charts'
-import { IconEdit, IconScale, IconStar } from '../components/Icons'
+import { IconScale, IconStar } from '../components/Icons'
 import { RecountSheet } from '../components/RecountSheet'
 import { Sheet } from '../components/Sheet'
 import { money, parseAmount, symbolOf } from '../format'
@@ -167,11 +167,9 @@ export default function AccountsPage({ store, view, setView, newTx }: PageProps)
   const edit = (a: Account) => setDraft({ id: a.id, name: a.name, currency: a.currency, savings: a.savings, target: toInput(a.target), initial: toInput(a.initial), isDefault: a.id === data.defaultAccountId })
   const defaultFrom = (cur: string) => (regular.find(a => a.id === data.defaultAccountId) ?? regular.find(a => a.currency === cur) ?? regular[0])?.id
 
-  const editBtn = (a: Account) => (
-    <button type="button" className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-2 transition active:scale-98" aria-label={`Изменить или удалить «${a.name}»`} title="Изменить или удалить" onClick={() => edit(a)}>
-      <IconEdit />
-    </button>
-  )
+  // Нажатие на любое место карточки открывает счёт: кнопка-название растянута на всю карточку, кнопки действий лежат поверх
+  const stretch = 'after:absolute after:inset-0 after:rounded-lg after:transition-colors hover:after:bg-fg/3 active:after:bg-fg/5 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-fg'
+  const cardCls = cn(cardPad, 'relative flex flex-col gap-4')
 
   const showBalance = (a: Account, b: number) => (
     <span className="flex shrink-0 flex-col items-end">
@@ -197,9 +195,9 @@ export default function AccountsPage({ store, view, setView, newTx }: PageProps)
           {regular.map((a) => {
             const b = balance(data, a.id)
             return (
-              <Card key={a.id} className={cn(cardPad, 'flex flex-col gap-4')}>
+              <Card key={a.id} className={cardCls}>
                 <div className="flex items-start justify-between gap-3">
-                  <button type="button" className="flex min-w-0 flex-col items-start text-left" onClick={() => edit(a)} aria-label={`Изменить счёт ${a.name}`}>
+                  <button type="button" className={cn('flex min-w-0 flex-col items-start text-left', stretch)} onClick={() => edit(a)} aria-label={`Изменить или удалить счёт ${a.name}`}>
                     <span className="flex max-w-full items-center gap-1.5 font-medium">
                       <span className="truncate">{a.name}</span>
                       {a.id === data.defaultAccountId && <span title="Счёт по умолчанию"><IconStar /></span>}
@@ -208,10 +206,9 @@ export default function AccountsPage({ store, view, setView, newTx }: PageProps)
                   </button>
                   {showBalance(a, b)}
                 </div>
-                <div className="flex gap-2">
-                  <Button className="h-10 flex-1 text-sm" onClick={() => newTx({ kind: 'expense', accountId: a.id })}>Потратить</Button>
-                  <Button className="h-10 flex-1 text-sm" disabled={data.accounts.length < 2} onClick={() => newTx({ kind: 'transfer', accountId: a.id })}>Перевести</Button>
-                  {editBtn(a)}
+                <div className="relative grid grid-cols-2 gap-2">
+                  <Button className="h-10 text-sm" onClick={() => newTx({ kind: 'expense', accountId: a.id })}>Потратить</Button>
+                  <Button className="h-10 text-sm" disabled={data.accounts.length < 2} onClick={() => newTx({ kind: 'transfer', accountId: a.id })}>Перевести</Button>
                 </div>
               </Card>
             )
@@ -227,9 +224,9 @@ export default function AccountsPage({ store, view, setView, newTx }: PageProps)
             const bal = balance(data, j.id)
             const from = defaultFrom(j.currency)
             return (
-              <Card key={j.id} className={cn(cardPad, 'flex flex-col gap-4')}>
+              <Card key={j.id} className={cardCls}>
                 <div className="flex items-start justify-between gap-3">
-                  <button type="button" className="min-w-0 truncate text-left font-medium" onClick={() => edit(j)}>{j.name}</button>
+                  <button type="button" className={cn('min-w-0 truncate text-left font-medium', stretch)} onClick={() => edit(j)} aria-label={`Изменить или удалить копилку ${j.name}`}>{j.name}</button>
                   {showBalance(j, bal)}
                 </div>
                 {j.target > 0 && (
@@ -242,10 +239,9 @@ export default function AccountsPage({ store, view, setView, newTx }: PageProps)
                     </Muted>
                   </div>
                 )}
-                <div className="flex gap-2">
-                  <Button variant="saving" className="h-10 flex-1 text-sm" disabled={!from} onClick={() => newTx({ kind: 'transfer', accountId: from, toAccountId: j.id })}>Отложить</Button>
-                  <Button className="h-10 flex-1 text-sm" disabled={bal <= 0 || !from} onClick={() => newTx({ kind: 'transfer', accountId: j.id, toAccountId: from })}>Забрать</Button>
-                  {editBtn(j)}
+                <div className="relative grid grid-cols-2 gap-2">
+                  <Button variant="saving" className="h-10 text-sm" disabled={!from} onClick={() => newTx({ kind: 'transfer', accountId: from, toAccountId: j.id })}>Отложить</Button>
+                  <Button className="h-10 text-sm" disabled={bal <= 0 || !from} onClick={() => newTx({ kind: 'transfer', accountId: j.id, toAccountId: from })}>Забрать</Button>
                 </div>
               </Card>
             )

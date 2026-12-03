@@ -306,7 +306,7 @@ export default function SettingsPage({ store, setView, sub }: PageProps) {
     <>
       {!install.installed && (
         <Menu>
-          <MenuRow icon={<IconPhone />} title="Установить на рабочий стол" href={href('install')} />
+          <MenuRow icon={<IconPhone />} title="Установить приложение" href={href('install')} />
         </Menu>
       )}
       <Menu>
