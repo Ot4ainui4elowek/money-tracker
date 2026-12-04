@@ -1,13 +1,13 @@
-import type { FormEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { Data, Kind, Store, Tx } from '../store'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatRate, money, parseAmount, symbolOf } from '../format'
 import { accountOf, balance, convert, todayISO, uid } from '../store'
-import { Actions, Button, Chip, Chips, cn, ErrorText, Field, inputCls, LinkButton, Segmented, Suffix, Switch } from '../ui'
+import { btnVariants, Button, Chip, Chips, cn, ErrorText, LinkButton, Segmented, Switch } from '../ui'
 import { CategorySheet } from './Categories'
 import { CategoryIcon } from './CategoryIcon'
 import { useConfirm } from './Confirm'
-import { IconMore, IconPlus, IconSavings } from './Icons'
+import { IconBackspace, IconCheck, IconChevronRight, IconMore, IconPlus, IconSavings } from './Icons'
 import { Sheet } from './Sheet'
 
 export const KIND_LABEL: Record<Kind, string> = { expense: 'Расход', income: 'Доход', transfer: 'Перевод' }
@@ -25,7 +25,24 @@ interface Props extends TxPreset {
 }
 
 const toInput = (n: number) => (n ? String(Math.round(n * 100) / 100).replace('.', ',') : '')
-const onlyAmount = (s: string) => s.replace(/[^\d.,\s]/g, '')
+/** Сумма с пробелами между тысячами: «12500,5» → «12 500,5». */
+const pretty = (s: string) => s.replace(/^\d+/, d => d.replace(/\B(?=(\d{3})+(?!\d))/g, ' '))
+
+/** Нажатие клавиши цифровой клавиатуры: не больше 9 цифр до запятой и 2 после. */
+function typeKey(s: string, k: string): string {
+  if (k === 'del')
+    return s.slice(0, -1)
+  const [int, frac] = s.split(',')
+  if (k === ',')
+    return frac !== undefined ? s : `${int || '0'},`
+  if (frac !== undefined)
+    return frac.length >= 2 || k === '000' ? s : s + k
+  if (k === '000')
+    return !int || int === '0' || int.length > 6 ? s : s + k
+  if (int.length >= 9)
+    return s
+  return int === '0' ? k : s + k
+}
 
 function Group({ label, children }: { label: string, children: ReactNode }) {
   return (
@@ -106,6 +123,27 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   const [date, setDate] = useState(tx?.date ?? todayISO())
   const [note, setNote] = useState(tx?.note ?? '')
   const [error, setError] = useState('')
+  const [target, setTarget] = useState<'amount' | 'to'>('amount')
+  // клавиатура компьютера: цифры, запятая, стереть, Enter
+  const pressRef = useRef<(k: string) => void>(() => {})
+  const submitRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (e.metaKey || e.ctrlKey || e.altKey || el.closest('input, textarea, select'))
+        return
+      const k = /^\d$/.test(e.key) ? e.key : e.key === ',' || e.key === '.' ? ',' : e.key === 'Backspace' ? 'del' : e.key === 'Enter' ? 'enter' : ''
+      if (!k)
+        return
+      e.preventDefault()
+      if (k === 'enter')
+        submitRef.current()
+      else
+        pressRef.current(k)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   // «Серая» запись: меняет остаток, но не входит в статистику. Доступно для любого дохода и расхода
   const [excluded, setExcluded] = useState(tx?.excluded === true)
   const canExclude = kind !== 'transfer'
@@ -138,8 +176,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
 
   const left = from && value > 0 && kind !== 'income' ? balance(data, from.id, tx?.id) - value : null
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const submit = () => {
     if (!(value > 0))
       return setError('Введите сумму больше нуля')
     if (!from)
@@ -147,8 +184,10 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
     if (kind === 'transfer') {
       if (!to)
         return setError('Выберите, куда перевести')
-      if (!(toValue > 0))
+      if (!(toValue > 0)) {
+        setTarget('to')
         return setError('Введите, сколько получили на счёт')
+      }
     }
     else if (!category) {
       return setError('Выберите категорию')
@@ -169,62 +208,115 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
     onClose()
   }
 
+  // Клавиши пишут в сумму или, при обмене валют, в «сколько получили»
+  const editing = cross && target === 'to' ? 'to' : 'amount'
+  const press = (k: string) => {
+    setError('')
+    if (editing === 'to')
+      setToAmount(v => typeKey(v, k))
+    else
+      setAmount(v => typeKey(v, k))
+  }
+  pressRef.current = press
+  submitRef.current = submit
+
+  const symbol = from ? symbolOf(data, from.currency) : ''
+  const key = 'grid h-12 place-items-center rounded-md bg-surface-2 text-xl font-medium tabular-nums transition select-none active:scale-95 active:bg-line'
+
+  const head = (
+    <Segmented<Kind>
+      label="Тип операции"
+      value={kind}
+      onChange={(k) => {
+        setKind(k)
+        setError('')
+        setCategory('')
+        setTarget('amount')
+        if (k === 'transfer' && toAccountId === accountId)
+          setToAccountId(data.accounts.find(a => a.id !== accountId)?.id ?? '')
+      }}
+      options={[
+        { value: 'expense', label: 'Расход', tone: 'expense' },
+        { value: 'income', label: 'Доход', tone: 'income' },
+        { value: 'transfer', label: 'Перевод', tone: 'saving' },
+      ]}
+    />
+  )
+
+  const foot = (
+    <div className="flex flex-col gap-3">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        {kind === 'transfer'
+          ? <span className="text-sm text-muted">{from && to ? `${from.name} → ${to.name}` : ''}</span>
+          : (
+              // счёт — родной выбор телефона: на iPhone колесо, на Android список
+              <label className="relative flex h-10 min-w-0 shrink items-center gap-1.5 rounded-full border border-line px-3.5 text-sm">
+                {from?.savings && <IconSavings />}
+                <span className="truncate">{from?.name ?? 'Счёт'}</span>
+                {from && <span className="shrink-0 text-xs text-muted tabular-nums">{money(data, balance(data, from.id, tx?.id), from.currency)}</span>}
+                <span className="shrink-0 rotate-90 text-muted"><IconChevronRight /></span>
+                <select
+                  aria-label={kind === 'income' ? 'На счёт' : 'Со счёта'}
+                  className="absolute inset-0 cursor-pointer opacity-0"
+                  value={accountId}
+                  onChange={(e) => {
+                    setAccountId(e.target.value)
+                    setError('')
+                  }}
+                >
+                  {data.accounts.map(a => <option key={a.id} value={a.id}>{`${a.name} · ${money(data, balance(data, a.id), a.currency)}`}</option>)}
+                </select>
+              </label>
+            )}
+        <button
+          type="button"
+          onClick={() => setTarget('amount')}
+          aria-label="Сумма"
+          className={cn('flex min-w-0 shrink-0 items-baseline gap-1.5 text-3xl font-semibold tracking-tight tabular-nums transition-colors', editing === 'amount' ? (amount ? 'text-fg' : 'text-muted') : 'text-muted')}
+        >
+          <span aria-live="polite">{pretty(amount) || '0'}</span>
+          <span className="text-2xl font-medium text-muted">{symbol}</span>
+        </button>
+      </div>
+      {left !== null && left < 0 && <p className="-mt-2 text-right text-xs text-expense">{`На счёте станет ${money(data, left, from!.currency)}`}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <input className="h-10 w-full min-w-0 rounded-md bg-surface-2 px-3 text-sm text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-fg" type="date" aria-label="Дата" value={date} onChange={e => setDate(e.target.value)} required />
+        <input className="h-10 w-full min-w-0 rounded-md bg-surface-2 px-3 text-sm text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-fg" aria-label="Комментарий" placeholder="Комментарий" value={note} onChange={e => setNote(e.target.value)} maxLength={120} enterKeyHint="done" />
+      </div>
+      {error && <ErrorText>{error}</ErrorText>}
+      <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Цифры">
+        {['1', '2', '3'].map(d => <button key={d} type="button" className={key} onClick={() => press(d)}>{d}</button>)}
+        <button type="button" className={key} onClick={() => press('del')} aria-label="Стереть"><IconBackspace /></button>
+        {['4', '5', '6'].map(d => <button key={d} type="button" className={key} onClick={() => press(d)}>{d}</button>)}
+        {/* галочка занимает всю высоту под «стереть» */}
+        <button type="button" onClick={submit} aria-label={tx ? 'Сохранить' : 'Добавить'} className={cn('row-span-3 grid place-items-center rounded-md transition active:scale-97', btnVariants[kind])}>
+          <IconCheck />
+        </button>
+        {['7', '8', '9'].map(d => <button key={d} type="button" className={key} onClick={() => press(d)}>{d}</button>)}
+        <button type="button" className={key} onClick={() => press(',')} aria-label="Запятая">,</button>
+        <button type="button" className={key} onClick={() => press('0')}>0</button>
+        <button type="button" className={key} onClick={() => press('000')}>000</button>
+      </div>
+    </div>
+  )
+
   return (
-    <Sheet title={tx ? 'Изменить операцию' : 'Новая операция'} onClose={onClose}>
-      <form className="flex flex-col gap-5" onSubmit={submit}>
-        <Segmented<Kind>
-          label="Тип операции"
-          value={kind}
-          onChange={(k) => {
-            setKind(k)
-            setError('')
-            setCategory('')
-            if (k === 'transfer' && toAccountId === accountId)
-              setToAccountId(data.accounts.find(a => a.id !== accountId)?.id ?? '')
-          }}
-          options={[
-            { value: 'expense', label: 'Расход', tone: 'expense' },
-            { value: 'income', label: 'Доход', tone: 'income' },
-            { value: 'transfer', label: 'Перевод', tone: 'saving' },
-          ]}
-        />
-
-        <label className="flex min-w-0 cursor-text items-baseline gap-2 rounded-lg bg-surface-2 px-4 py-3">
-          <span className="sr-only">Сумма</span>
-          <input
-            // при правке клавиатура не нужна сразу: чаще меняют категорию или дату
-            autoFocus={!tx}
-            inputMode="decimal"
-            enterKeyHint="done"
-            placeholder="0"
-            value={amount}
-            aria-invalid={!!error}
-            onChange={(e) => {
-              setAmount(onlyAmount(e.target.value))
-              setError('')
-            }}
-            size={Math.max(1, (amount || '0').length)}
-            className="field-sizing-content max-w-full min-w-0 bg-transparent text-3xl font-semibold tracking-tight tabular-nums placeholder:text-muted focus:outline-none"
-          />
-          <span className="shrink-0 text-2xl font-medium text-muted">{from ? symbolOf(data, from.currency) : ''}</span>
-        </label>
-
-        <AccountChips
-          data={data}
-          value={accountId}
-          label={kind === 'income' ? 'На счёт' : kind === 'transfer' ? 'Откуда' : 'Со счёта'}
-          onChange={(id) => {
-            setAccountId(id)
-            setToAmount('')
-            if (id === toAccountId)
-              setToAccountId(data.accounts.find(a => a.id !== id)?.id ?? '')
-          }}
-        />
-        {left !== null && left < 0 && <p className="-mt-3 text-sm text-expense">На счёте станет {money(data, left, from!.currency)}</p>}
-
+    <Sheet title={tx ? 'Изменить операцию' : 'Новая операция'} onClose={onClose} head={head} foot={foot}>
+      <div className="flex flex-col gap-5 pb-4">
         {kind === 'transfer'
           ? (
               <>
+                <AccountChips
+                  data={data}
+                  value={accountId}
+                  label="Откуда"
+                  onChange={(id) => {
+                    setAccountId(id)
+                    setToAmount('')
+                    if (id === toAccountId)
+                      setToAccountId(data.accounts.find(a => a.id !== id)?.id ?? '')
+                  }}
+                />
                 <AccountChips
                   data={data}
                   value={toAccountId}
@@ -237,22 +329,17 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
                 />
                 {cross && (
                   <div className="flex flex-col gap-2 rounded-md bg-surface-2 p-3">
-                    <Field label={`Сколько получили на «${to!.name}»`}>
-                      <Suffix suffix={symbolOf(data, to!.currency)}>
-                        <input
-                          className={`${inputCls} pr-14`}
-                          inputMode="decimal"
-                          enterKeyHint="done"
-                          placeholder={autoTo > 0 ? toInput(autoTo) : '0'}
-                          value={toAmount}
-                          aria-invalid={!!error && !(toValue > 0)}
-                          onChange={(e) => {
-                            setToAmount(onlyAmount(e.target.value))
-                            setError('')
-                          }}
-                        />
-                      </Suffix>
-                    </Field>
+                    <span className="text-sm text-muted">{`Сколько получили на «${to!.name}»`}</span>
+                    {/* поле заполняется той же клавиатурой: нажмите на него, чтобы печатать сюда */}
+                    <button
+                      type="button"
+                      onClick={() => setTarget('to')}
+                      aria-pressed={editing === 'to'}
+                      className={cn('flex h-12 items-center justify-between rounded-md border bg-surface px-3.5 text-left text-lg font-semibold tabular-nums transition-colors', editing === 'to' ? 'border-fg' : 'border-line', toAmount ? 'text-fg' : 'text-muted')}
+                    >
+                      <span>{pretty(toAmount) || (autoTo > 0 ? pretty(toInput(autoTo)) : '0')}</span>
+                      <span className="text-base font-medium text-muted">{symbolOf(data, to!.currency)}</span>
+                    </button>
                     <p className="text-sm text-muted">
                       {value > 0 && toValue > 0
                         ? `Курс обмена: 1 ${symbolOf(data, from!.currency)} = ${formatRate(toValue / value)} ${symbolOf(data, to!.currency)}`
@@ -284,36 +371,26 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
               />
             )}
 
-        <div className="grid grid-cols-2 gap-2">
-          <input className={inputCls} type="date" aria-label="Дата" value={date} onChange={e => setDate(e.target.value)} required />
-          <input className={inputCls} aria-label="Комментарий" placeholder="Комментарий" value={note} onChange={e => setNote(e.target.value)} maxLength={120} />
-        </div>
-
         {canExclude && (
           <Switch checked={!excluded} onChange={v => setExcluded(!v)} hint={excluded ? 'Меняет остаток, но не входит в итоги и графики' : undefined}>
             Учитывать в статистике
           </Switch>
         )}
 
-        {error && <ErrorText>{error}</ErrorText>}
-
-        <Actions>
-          {tx && (
-            <Button
-              variant="danger"
-              onClick={async () => {
-                if (await ask({ title: 'Удалить операцию?', text: 'Остаток счёта пересчитается. Это нельзя отменить.', action: 'Удалить' })) {
-                  store.deleteTx(tx.id)
-                  onClose()
-                }
-              }}
-            >
-              Удалить
-            </Button>
-          )}
-          <Button type="submit" variant={kind}>{tx ? 'Сохранить' : 'Добавить'}</Button>
-        </Actions>
-      </form>
+        {tx && (
+          <Button
+            variant="danger"
+            onClick={async () => {
+              if (await ask({ title: 'Удалить операцию?', text: 'Остаток счёта пересчитается. Это нельзя отменить.', action: 'Удалить' })) {
+                store.deleteTx(tx.id)
+                onClose()
+              }
+            }}
+          >
+            Удалить операцию
+          </Button>
+        )}
+      </div>
       {confirmEl}
 
       {newCat && kind !== 'transfer' && (

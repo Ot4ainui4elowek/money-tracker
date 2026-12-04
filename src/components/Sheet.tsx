@@ -41,8 +41,11 @@ function playExit(d: HTMLDialogElement) {
   setTimeout(remove, 400)
 }
 
-/** Нижняя панель на телефоне / окно по центру на широком экране. Нативный <dialog>: фокус, Esc, доступность. */
-export function Sheet({ title, onClose, children }: { title: string, onClose: () => void, children: ReactNode }) {
+/**
+ * Нижняя панель на телефоне / окно по центру на широком экране. Нативный <dialog>: фокус, Esc, доступность.
+ * head — своя шапка вместо заголовка, foot — низ панели; с ними шапка и низ стоят на месте, листается только середина.
+ */
+export function Sheet({ title, onClose, children, head, foot }: { title: string, onClose: () => void, children: ReactNode, head?: ReactNode, foot?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -81,6 +84,21 @@ export function Sheet({ title, onClose, children }: { title: string, onClose: ()
           onClose()
       }}
     >
+      {head || foot
+        ? (
+            <div className="flex max-h-sheet flex-col">
+              <div className="shrink-0 px-4 pt-2 pb-3 md:px-6 md:pt-5">
+                <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line md:hidden" aria-hidden="true" />
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">{head ?? <h2 className="text-lg font-semibold">{title}</h2>}</div>
+                  <IconButton onClick={onClose} aria-label="Закрыть"><IconClose /></IconButton>
+                </div>
+              </div>
+              <div className="min-h-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain px-4 md:px-6">{children}</div>
+              {foot && <div className="shrink-0 border-t border-line px-4 pt-3 pb-safe-gap md:px-6">{foot}</div>}
+            </div>
+          )
+        : (
       <div className="max-h-sheet touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-2 pb-safe md:px-6 md:pt-5">
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line md:hidden" aria-hidden="true" />
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -89,6 +107,7 @@ export function Sheet({ title, onClose, children }: { title: string, onClose: ()
         </div>
         <div className="pb-5">{children}</div>
       </div>
+          )}
     </dialog>
   )
 }

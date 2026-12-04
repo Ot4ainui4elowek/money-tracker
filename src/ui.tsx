@@ -33,7 +33,7 @@ export function Empty({ children }: { children: ReactNode }) {
 
 const btnBase = 'inline-flex h-12 items-center justify-center gap-2 rounded-md px-4 text-base font-medium transition active:scale-98 disabled:opacity-40 disabled:active:scale-100'
 
-const btnVariants = {
+export const btnVariants = {
   primary: 'bg-fg text-bg',
   secondary: 'bg-surface-2 text-fg',
   danger: 'bg-expense/10 text-expense',

@@ -101,6 +101,7 @@
 @custom-variant current (&[aria-current="page"]);
 
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+@utility pb-safe-gap { padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px)); }
 @utility pt-safe { padding-top: env(safe-area-inset-top, 0px); }
 @utility top-safe { top: env(safe-area-inset-top, 0px); }
 @utility h-safe-top { height: env(safe-area-inset-top, 0px); }
