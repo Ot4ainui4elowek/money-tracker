@@ -257,7 +257,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
                 <span className="shrink-0 rotate-90 text-muted"><IconChevronRight /></span>
                 <select
                   aria-label={kind === 'income' ? 'На счёт' : 'Со счёта'}
-                  className="absolute inset-0 cursor-pointer opacity-0"
+                  className="absolute inset-0 cursor-pointer text-base opacity-0"
                   value={accountId}
                   onChange={(e) => {
                     setAccountId(e.target.value)
@@ -280,8 +280,8 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
       </div>
       {left !== null && left < 0 && <p className="-mt-2 text-right text-xs text-expense">{`На счёте станет ${money(data, left, from!.currency)}`}</p>}
       <div className="grid grid-cols-2 gap-2">
-        <input className="h-10 w-full min-w-0 rounded-md bg-surface-2 px-3 text-sm text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-fg" type="date" aria-label="Дата" value={date} onChange={e => setDate(e.target.value)} required />
-        <input className="h-10 w-full min-w-0 rounded-md bg-surface-2 px-3 text-sm text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-fg" aria-label="Комментарий" placeholder="Комментарий" value={note} onChange={e => setNote(e.target.value)} maxLength={120} enterKeyHint="done" />
+        <input className="h-10 w-full min-w-0 rounded-md bg-surface-2 px-3 text-base text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-fg" type="date" aria-label="Дата" value={date} onChange={e => setDate(e.target.value)} required />
+        <input className="h-10 w-full min-w-0 rounded-md bg-surface-2 px-3 text-base text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-fg" aria-label="Комментарий" placeholder="Комментарий" value={note} onChange={e => setNote(e.target.value)} maxLength={120} enterKeyHint="done" />
       </div>
       {error && <ErrorText>{error}</ErrorText>}
       <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Цифры">
