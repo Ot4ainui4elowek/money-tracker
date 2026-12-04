@@ -1,16 +1,16 @@
 import type { Account, AccountSize, AccountView, Store } from '../store'
+import type { CSSProperties } from 'react'
 import type { PageProps } from './shared'
 import { useState } from 'react'
 import { AccountTile } from '../components/AccountTile'
 import { Progress } from '../components/Charts'
-import { IconChevronRight, IconScale, IconStar } from '../components/Icons'
+import { IconChevronRight, IconEyeOff, IconSavings, IconStar } from '../components/Icons'
 import { iconLabel, iconOf } from '../icons'
 import { ColorPicker } from '../components/ColorPicker'
-import { RecountSheet } from '../components/RecountSheet'
 import { Sheet } from '../components/Sheet'
-import { formatRate, money, parseAmount, symbolOf } from '../format'
+import { colorVar, formatRate, isColorKey, money, parseAmount, symbolOf } from '../format'
 import { ACCOUNT_SIZES, balance, convert, totalIn, uid, viewOf } from '../store'
-import { Actions, Button, Card, cardPad, Check, cn, Empty, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Segmented, Suffix, Switch } from '../ui'
+import { Actions, Button, Card, Check, cn, Empty, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Segmented, Suffix, Switch } from '../ui'
 import { Totals } from './shared'
 
 interface AccountDraft { id?: string, name: string, currency: string, savings: boolean, target: string, initial: string, isDefault: boolean, color: string, view: AccountView }
@@ -281,10 +281,9 @@ function DeleteAccount({ store, account, used, onBack, onDone }: { store: Store,
   )
 }
 
-export default function AccountsPage({ store, view, setView, newTx }: PageProps) {
+export default function AccountsPage({ store, view, setView }: PageProps) {
   const { data } = store
   const [draft, setDraft] = useState<AccountDraft | null>(null)
-  const [recount, setRecount] = useState(false)
   const regular = data.accounts.filter(a => !a.savings)
   const savings = data.accounts.filter(a => a.savings)
   const fmt = (n: number) => money(data, n, view)
@@ -294,91 +293,62 @@ export default function AccountsPage({ store, view, setView, newTx }: PageProps)
 
   const create = (isSavings: boolean) => setDraft({ name: '', currency: data.mainCurrency, savings: isSavings, target: '', initial: '', isDefault: !isSavings && !regular.length, color: '', view: {} })
   const edit = (a: Account) => setDraft({ id: a.id, name: a.name, currency: a.currency, savings: a.savings, target: toInput(a.target), initial: toInput(a.initial), isDefault: a.id === data.defaultAccountId, color: a.color ?? '', view: a.view ?? {} })
-  const defaultFrom = (cur: string) => (regular.find(a => a.id === data.defaultAccountId) ?? regular.find(a => a.currency === cur) ?? regular[0])?.id
 
-  // Нажатие на любое место карточки открывает счёт: кнопка-название растянута на всю карточку, кнопки действий лежат поверх
-  const stretch = 'after:absolute after:inset-0 after:rounded-lg after:transition-colors hover:after:bg-fg/3 active:after:bg-fg/5 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-fg'
-  const cardCls = cn(cardPad, 'relative flex flex-col gap-4')
+  // Здесь счета только настраивают: тратить, переводить и пересчитывать — на обзоре. Строка целиком открывает счёт
+  const row = (a: Account) => {
+    const b = balance(data, a.id)
+    const color = isColorKey(a.color) ? colorVar(a.color!) : ''
+    const Icon = a.view?.icon ? iconOf(a.view.icon) : a.savings ? IconSavings : null
+    const goal = a.savings && a.target > 0
+    return (
+      <li key={a.id}>
+        <button
+          type="button"
+          onClick={() => edit(a)}
+          aria-label={`Настроить ${a.savings ? 'копилку' : 'счёт'} ${a.name}`}
+          className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-fg/3 active:bg-fg/5"
+          style={color ? { '--c': color } as CSSProperties : undefined}
+        >
+          <span className={cn('grid size-9 shrink-0 place-items-center rounded-md', color ? 'bg-(--c)/15 text-(--c)' : 'bg-surface-2 text-muted')} aria-hidden="true">
+            {Icon ? <Icon size={18} strokeWidth={1.75} /> : <span className={cn('size-2.5 rounded-full', color ? 'bg-(--c)' : 'bg-muted')} />}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="flex min-w-0 items-center gap-1.5 font-medium">
+              <span className="truncate">{a.name}</span>
+              {a.id === data.defaultAccountId && <span title="Счёт по умолчанию"><IconStar /></span>}
+              {a.view?.hidden && <span className="shrink-0 text-muted" title="Не показывается на обзоре"><IconEyeOff /></span>}
+            </span>
+            {goal && (
+              <span className="flex items-center gap-2">
+                <span className="flex-1"><Progress value={b} max={a.target} /></span>
+                <span className="text-xs text-muted tabular-nums">{b >= a.target ? 'цель' : `${Math.floor((b / a.target) * 100)}%`}</span>
+              </span>
+            )}
+          </span>
+          <span className="flex shrink-0 flex-col items-end">
+            <strong className={cn('font-semibold tabular-nums', b < 0 ? 'text-expense' : a.savings && 'text-saving')}>{money(data, b, a.currency)}</strong>
+            {a.currency !== view && <span className="text-xs text-muted tabular-nums">{`≈ ${fmt(convert(data, b, a.currency, view))}`}</span>}
+          </span>
+          <span className="shrink-0 text-muted"><IconChevronRight /></span>
+        </button>
+      </li>
+    )
+  }
 
-  const showBalance = (a: Account, b: number) => (
-    <span className="flex shrink-0 flex-col items-end">
-      <strong className={cn('text-lg font-semibold tabular-nums', b < 0 ? 'text-expense' : a.savings && 'text-saving')}>{money(data, b, a.currency)}</strong>
-      {a.currency !== view && <span className="text-xs text-muted tabular-nums">≈ {fmt(convert(data, b, a.currency, view))}</span>}
-    </span>
+  const group = (title: string, list: Account[], isSavings: boolean, empty: string) => (
+    <section>
+      <SectionTitle action={<LinkButton onClick={() => create(isSavings)}>Добавить</LinkButton>}>{title}</SectionTitle>
+      {list.length
+        ? <Card className="overflow-hidden"><ul className="divide-y divide-line">{list.map(row)}</ul></Card>
+        : <Empty>{empty}</Empty>}
+    </section>
   )
 
   return (
     <>
       <Totals data={data} view={view} setView={setView} total={fmt(free + stash)} free={fmt(free)} stash={fmt(stash)} />
-      {data.accounts.length > 0 && (
-        <Button onClick={() => setRecount(true)}>
-          <IconScale />
-          Пересчитать деньги
-        </Button>
-      )}
-
-      <section>
-        <SectionTitle action={<LinkButton onClick={() => create(false)}>Добавить</LinkButton>}>Счета</SectionTitle>
-        {!regular.length && <Empty>Добавьте счёт, с которого тратите: карта, наличные…</Empty>}
-        <div className="grid gap-3 md:grid-cols-2">
-          {regular.map((a) => {
-            const b = balance(data, a.id)
-            return (
-              <Card key={a.id} className={cardCls}>
-                <div className="flex items-start justify-between gap-3">
-                  <button type="button" className={cn('flex min-w-0 flex-col items-start text-left', stretch)} onClick={() => edit(a)} aria-label={`Изменить или удалить счёт ${a.name}`}>
-                    <span className="flex max-w-full items-center gap-1.5 font-medium">
-                      <span className="truncate">{a.name}</span>
-                      {a.id === data.defaultAccountId && <span title="Счёт по умолчанию"><IconStar /></span>}
-                    </span>
-                    <span className="text-sm text-muted">{data.currencies.find(c => c.code === a.currency)?.name}</span>
-                  </button>
-                  {showBalance(a, b)}
-                </div>
-                <div className="relative grid grid-cols-2 gap-2">
-                  <Button className="h-10 text-sm" onClick={() => newTx({ kind: 'expense', accountId: a.id })}>Потратить</Button>
-                  <Button className="h-10 text-sm" disabled={data.accounts.length < 2} onClick={() => newTx({ kind: 'transfer', accountId: a.id })}>Перевести</Button>
-                </div>
-              </Card>
-            )
-          })}
-        </div>
-      </section>
-
-      <section>
-        <SectionTitle action={<LinkButton onClick={() => create(true)}>Добавить</LinkButton>}>Копилки</SectionTitle>
-        {!savings.length && <Empty>Создайте копилку: «Подушка», «Отпуск», «Ремонт»…</Empty>}
-        <div className="grid gap-3 md:grid-cols-2">
-          {savings.map((j) => {
-            const bal = balance(data, j.id)
-            const from = defaultFrom(j.currency)
-            return (
-              <Card key={j.id} className={cardCls}>
-                <div className="flex items-start justify-between gap-3">
-                  <button type="button" className={cn('min-w-0 truncate text-left font-medium', stretch)} onClick={() => edit(j)} aria-label={`Изменить или удалить копилку ${j.name}`}>{j.name}</button>
-                  {showBalance(j, bal)}
-                </div>
-                {j.target > 0 && (
-                  <div className="flex flex-col gap-2">
-                    <Progress value={bal} max={j.target} />
-                    <Muted>
-                      {bal >= j.target
-                        ? 'Цель достигнута'
-                        : `Осталось ${money(data, j.target - bal, j.currency)} из ${money(data, j.target, j.currency)} · ${Math.floor((bal / j.target) * 100)}%`}
-                    </Muted>
-                  </div>
-                )}
-                <div className="relative grid grid-cols-2 gap-2">
-                  <Button variant="saving" className="h-10 text-sm" disabled={!from} onClick={() => newTx({ kind: 'transfer', accountId: from, toAccountId: j.id })}>Отложить</Button>
-                  <Button className="h-10 text-sm" disabled={bal <= 0 || !from} onClick={() => newTx({ kind: 'transfer', accountId: j.id, toAccountId: from })}>Забрать</Button>
-                </div>
-              </Card>
-            )
-          })}
-        </div>
-      </section>
-
-      {recount && <RecountSheet store={store} view={view} onClose={() => setRecount(false)} />}
+      {group('Счета', regular, false, 'Добавьте счёт, с которого тратите: карта, наличные…')}
+      {group('Копилки', savings, true, 'Создайте копилку: «Подушка», «Отпуск», «Ремонт»…')}
       {draft && <AccountSheet store={store} draft={draft} onClose={() => setDraft(null)} />}
     </>
   )
