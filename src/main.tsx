@@ -12,6 +12,11 @@ createRoot(document.getElementById('root')!).render(
 // Safari на iPhone не слушается ни viewport, ни touch-action для щипка — гасим его жесты сами
 for (const name of ['gesturestart', 'gesturechange', 'gestureend'])
   document.addEventListener(name, e => e.preventDefault(), { passive: false })
+// второй палец на экране (в том числе внутри окон-панелей) — тоже не увеличиваем
+document.addEventListener('touchmove', (e) => {
+  if (e.touches.length > 1 || ((e as TouchEvent & { scale?: number }).scale ?? 1) !== 1)
+    e.preventDefault()
+}, { passive: false })
 
 // Service worker — только в собранной версии (в dev мешает горячей перезагрузке)
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
