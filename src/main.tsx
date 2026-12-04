@@ -18,6 +18,17 @@ document.addEventListener('touchmove', (e) => {
     e.preventDefault()
 }, { passive: false })
 
+// Если iPhone всё же приблизил экран (фокус на поле), после ухода с поля возвращаем масштаб 1:
+// смена viewport заставляет Safari заново применить maximum-scale
+const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+if (viewport) {
+  const base = viewport.content
+  document.addEventListener('focusout', () => {
+    viewport.content = base.replace('maximum-scale=1', 'maximum-scale=1.01')
+    setTimeout(() => (viewport.content = base), 50)
+  })
+}
+
 // Service worker — только в собранной версии (в dev мешает горячей перезагрузке)
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
