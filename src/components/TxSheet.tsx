@@ -100,8 +100,8 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   const [accountId, setAccountId] = useState(tx?.accountId ?? acc0 ?? defaultAcc)
   const [toAccountId, setToAccountId] = useState(tx?.toAccountId ?? to0 ?? data.accounts.find(a => a.id !== (acc0 ?? defaultAcc))?.id ?? '')
   const [amount, setAmount] = useState(tx ? toInput(tx.amount) : '')
-  // Сумма зачисления при переводе между валютами: null — по курсу, иначе введена вручную
-  const [toAmount, setToAmount] = useState<string | null>(tx?.kind === 'transfer' && tx.toAmount !== tx.amount ? toInput(tx.toAmount ?? 0) : null)
+  // Сколько на самом деле пришло при переводе между валютами: вводит пользователь, курс только подсказывает
+  const [toAmount, setToAmount] = useState(tx?.kind === 'transfer' ? toInput(tx.toAmount ?? 0) : '')
   const [category, setCategory] = useState(tx?.category ?? '')
   const [date, setDate] = useState(tx?.date ?? todayISO())
   const [note, setNote] = useState(tx?.note ?? '')
@@ -125,7 +125,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   const value = parseAmount(amount)
   const cross = kind === 'transfer' && from && to && from.currency !== to.currency
   const autoTo = from && to && value > 0 ? convert(data, value, from.currency, to.currency, date) : 0
-  const toValue = cross ? (toAmount === null ? autoTo : parseAmount(toAmount)) : value
+  const toValue = cross ? parseAmount(toAmount) : value
 
   if (!data.accounts.length) {
     return (
@@ -148,7 +148,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
       if (!to)
         return setError('Выберите, куда перевести')
       if (!(toValue > 0))
-        return setError('Введите, сколько пришло на счёт')
+        return setError('Введите, сколько получили на счёт')
     }
     else if (!category) {
       return setError('Выберите категорию')
@@ -215,7 +215,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
           label={kind === 'income' ? 'На счёт' : kind === 'transfer' ? 'Откуда' : 'Со счёта'}
           onChange={(id) => {
             setAccountId(id)
-            setToAmount(null)
+            setToAmount('')
             if (id === toAccountId)
               setToAccountId(data.accounts.find(a => a.id !== id)?.id ?? '')
           }}
@@ -232,19 +232,24 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
                   label="Куда"
                   onChange={(id) => {
                     setToAccountId(id)
-                    setToAmount(null)
+                    setToAmount('')
                   }}
                 />
                 {cross && (
                   <div className="flex flex-col gap-2 rounded-md bg-surface-2 p-3">
-                    <Field label={`Придёт на «${to!.name}»`}>
+                    <Field label={`Сколько получили на «${to!.name}»`}>
                       <Suffix suffix={symbolOf(data, to!.currency)}>
                         <input
                           className={`${inputCls} pr-14`}
                           inputMode="decimal"
-                          placeholder="0"
-                          value={toAmount ?? toInput(autoTo)}
-                          onChange={e => setToAmount(onlyAmount(e.target.value))}
+                          enterKeyHint="done"
+                          placeholder={autoTo > 0 ? toInput(autoTo) : '0'}
+                          value={toAmount}
+                          aria-invalid={!!error && !(toValue > 0)}
+                          onChange={(e) => {
+                            setToAmount(onlyAmount(e.target.value))
+                            setError('')
+                          }}
                         />
                       </Suffix>
                     </Field>
@@ -252,10 +257,10 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
                       {value > 0 && toValue > 0
                         ? `Курс обмена: 1 ${symbolOf(data, from!.currency)} = ${formatRate(toValue / value)} ${symbolOf(data, to!.currency)}`
                         : `По вашему курсу: 1 ${symbolOf(data, from!.currency)} = ${formatRate(convert(data, 1, from!.currency, to!.currency, date))} ${symbolOf(data, to!.currency)}`}
-                      {toAmount !== null && (
+                      {!(toValue > 0) && autoTo > 0 && (
                         <>
                           {' · '}
-                          <LinkButton onClick={() => setToAmount(null)}>по курсу</LinkButton>
+                          <LinkButton onClick={() => setToAmount(toInput(autoTo))}>{`вставить ${toInput(autoTo)}`}</LinkButton>
                         </>
                       )}
                     </p>
