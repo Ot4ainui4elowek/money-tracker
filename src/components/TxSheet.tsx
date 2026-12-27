@@ -111,9 +111,15 @@ function CategoryGrid({ data, kind, usage, value, all, onAll, onNew, onChange }:
       </div>
       {subs.length > 0 && (
         <Chips role="radiogroup" aria-label="Подкатегория" className="animate-enter">
-          <Chip role="radio" aria-checked={value === root} onClick={() => onChange(root)}>Общее</Chip>
+          <Chip role="radio" aria-checked={value === root} onClick={() => onChange(root)}>
+            <CategoryIcon data={data} id={root} size="sm" />
+            Общее
+          </Chip>
           {subs.map(c => (
-            <Chip key={c.id} role="radio" aria-checked={value === c.id} onClick={() => onChange(c.id)}>{c.name}</Chip>
+            <Chip key={c.id} role="radio" aria-checked={value === c.id} onClick={() => onChange(c.id)}>
+              <CategoryIcon data={data} id={c.id} size="sm" />
+              {c.name}
+            </Chip>
           ))}
           <Chip className="border-dashed text-muted" aria-label="Новая подкатегория" onClick={() => onNew(root)}>+</Chip>
         </Chips>

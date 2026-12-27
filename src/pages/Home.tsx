@@ -2,6 +2,7 @@ import type { PageProps } from './shared'
 import { useMemo, useState } from 'react'
 import { AccountTile } from '../components/AccountTile'
 import { BudgetCard } from '../components/BudgetCard'
+import { CategoryIcon } from '../components/CategoryIcon'
 import { Donut } from '../components/Charts'
 import { backupDue, markBackup } from '../backup'
 import { IconArrowDown, IconArrowUp, IconBell, IconSavings } from '../components/Icons'
@@ -163,7 +164,7 @@ export default function HomePage({ store, month, setMonth, view, setView, newTx 
 
       <Card key={`donut-${month}`} className={cn(cardPad, 'animate-enter')}>
         <SectionTitle>Куда ушли деньги</SectionTitle>
-        {s.cats.length ? <Donut items={s.cats} total={s.expense} fmt={fmt} /> : <Empty>В этом месяце расходов нет</Empty>}
+        {s.cats.length ? <Donut items={s.cats} total={s.expense} fmt={fmt} icon={id => <CategoryIcon data={data} id={id} size="sm" />} /> : <Empty>В этом месяце расходов нет</Empty>}
       </Card>
 
       {recount && <RecountSheet store={store} view={view} onClose={() => setRecount(false)} />}

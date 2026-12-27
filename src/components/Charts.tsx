@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { memo } from 'react'
 import { REST_COLOR } from '../format'
 import { cn } from '../ui'
@@ -46,7 +46,7 @@ function layoutLabels(parts: Part[], total: number) {
 }
 
 /** Кольцо расходов по категориям с выносками. Строится из настоящих сумм. */
-export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: number) => string, total: number }) => {
+export const Donut = memo(({ items, fmt, total, icon }: { items: Part[], fmt: (n: number) => string, total: number, icon: (id: string) => ReactNode }) => {
   const c = 2 * Math.PI * R
   const top = items.slice(0, 6)
   const rest = items.slice(6).reduce((s, i) => s + i.value, 0)
@@ -134,7 +134,10 @@ export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: numb
                 <ul className="flex animate-enter flex-col gap-1.5 py-1.5 pl-5.5 text-muted">
                   {p.parts.map(s => (
                     <li key={s.key} className="flex items-center gap-3">
-                      <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                      <span className="flex min-w-0 flex-1 items-center gap-2 pl-2">
+                        {icon(s.key)}
+                        <span className="truncate">{s.name}</span>
+                      </span>
                       <span className="tabular-nums">{fmt(s.value)}</span>
                       <span className="w-9 text-right text-xs tabular-nums">{pct(s.value)}%</span>
                     </li>
