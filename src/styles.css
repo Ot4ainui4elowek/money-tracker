@@ -111,6 +111,8 @@
   width: calc((100% - 0.5rem - (var(--n) - 1) * 0.25rem) / var(--n));
   transform: translateX(calc(var(--i) * (100% + 0.25rem)));
 }
+/* долгое нажатие на iPhone не открывает меню и не выделяет текст */
+@utility touch-callout-none { -webkit-touch-callout: none; -webkit-user-select: none; }
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }

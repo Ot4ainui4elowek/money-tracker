@@ -7,6 +7,7 @@ import { categoryColor, colorFor, colorVar } from '../format'
 import { guessIcon, ICON_GROUPS } from '../icons'
 import { categoryPath, childrenOf, uid } from '../store'
 import { Actions, Button, Card, cardPad, Chip, Chips, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Segmented } from '../ui'
+import { CategoryGroups } from './CategoryGroups'
 import { CategoryIcon } from './CategoryIcon'
 import { ColorPicker } from './ColorPicker'
 import { useConfirm } from './Confirm'
@@ -214,6 +215,15 @@ export function CategoryEditor({ store, kind, title }: { store: Store, kind: 'ex
   for (const t of data.txs) {
     if (t.kind === kind)
       counts.set(t.category, (counts.get(t.category) ?? 0) + 1)
+  }
+
+  if (kind === 'expense') {
+    return (
+      <>
+        <CategoryGroups store={store} counts={counts} onEdit={setEditing} />
+        {editing && <CategorySheet store={store} cat={editing} onClose={() => setEditing(null)} />}
+      </>
+    )
   }
 
   const chip = (c: Category) => (
