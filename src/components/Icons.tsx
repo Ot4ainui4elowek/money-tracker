@@ -1,6 +1,6 @@
 // Все значки интерфейса — линейные иконки Lucide в одном стиле.
 import type { LucideProps } from 'lucide-react'
-import { ArrowDownLeft, Pencil, Coins, Database, FileSpreadsheet, Ellipsis, ArrowUpRight, ChevronLeft, ChevronRight, Download, House, List, PiggyBank, Plus, Scale, Settings, Share, Smartphone, Star, Trash2, Upload, Wallet, X, Cloud, Bell, Eye, EyeOff, Delete, Check, ChartPie } from 'lucide-react'
+import { ArrowDownLeft, Pencil, Coins, Database, FileSpreadsheet, Ellipsis, ArrowUpRight, ChevronLeft, ChevronRight, Download, House, List, PiggyBank, Plus, Scale, Settings, Share, Smartphone, Star, Trash2, Upload, Wallet, X, Cloud, Bell, Eye, EyeOff, Delete, Check, ChartPie, Folder, FolderOpen } from 'lucide-react'
 
 const p: LucideProps = { size: 22, strokeWidth: 1.75, 'aria-hidden': true }
 
@@ -33,4 +33,6 @@ export const IconBell = () => <Bell {...p} size={18} />
 export const IconEye = () => <Eye {...p} size={16} />
 export const IconEyeOff = () => <EyeOff {...p} size={16} />
 export const IconBackspace = () => <Delete {...p} size={22} />
-export const IconCheck = () => <Check {...p} size={28} />
+export const IconCheck = ({ size = 28 }: { size?: number }) => <Check {...p} size={size} />
+export const IconFolder = () => <Folder {...p} size={26} />
+export const IconFolderOpen = () => <FolderOpen {...p} size={26} />

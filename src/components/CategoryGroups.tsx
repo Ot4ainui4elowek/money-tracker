@@ -6,20 +6,20 @@ import { BUCKET_LABEL, bucketOf } from '../budget'
 import { categoryPath, childrenOf, uid } from '../store'
 import { Button, Card, cardPad, Chip, chipCls, Chips, cn, LinkButton, Muted, SectionTitle } from '../ui'
 import { CategoryIcon } from './CategoryIcon'
+import { IconCheck, IconFolder, IconFolderOpen } from './Icons'
 
 const HINT: Record<Bucket, string> = {
   need: 'Без чего не обойтись: еда, проезд, связь.',
   want: 'Необязательное: то, от чего можно отказаться.',
 }
 const HOLD = 220 // мс: дольше — перетаскивание, короче — нажатие или прокрутка
-const EDGE = 110 // у краёв экрана страница прокручивается сама
 
 interface Drag { cat: Category, x: number, y: number, over: Bucket | null }
 
 /**
  * Перетаскивание категории в другую группу. Мышью — сразу; пальцем — сразу при движении вбок или после удержания,
  * а движение вверх-вниз остаётся прокруткой страницы.
- * Группа под пальцем узнаётся по data-bucket.
+ * Группа под пальцем узнаётся по data-bucket: папка внизу или карточка группы.
  */
 function useDrag(onDrop: (cat: Category, to: Bucket) => void) {
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -30,23 +30,11 @@ function useDrag(onDrop: (cat: Category, to: Bucket) => void) {
   const moved = useRef(false)
 
   useEffect(() => {
-    let frame = 0
     const over = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-bucket]')?.dataset.bucket as Bucket | undefined) ?? null
     const show = () => {
       const s = state.current
       if (s?.active)
         setDrag({ cat: s.cat, x: s.x, y: s.y, over: over(s.x, s.y) })
-    }
-    const scroll = () => {
-      const s = state.current
-      if (!s?.active)
-        return
-      const d = s.y < EDGE ? s.y - EDGE : s.y > innerHeight - EDGE ? s.y - innerHeight + EDGE : 0
-      if (d) {
-        window.scrollBy(0, d / 8)
-        show()
-      }
-      frame = requestAnimationFrame(scroll)
     }
     const begin = () => {
       const s = state.current
@@ -56,14 +44,12 @@ function useDrag(onDrop: (cat: Category, to: Bucket) => void) {
       moved.current = true
       navigator.vibrate?.(10)
       show()
-      frame = requestAnimationFrame(scroll)
     }
     const end = (commit: boolean) => {
       const s = state.current
       if (!s)
         return
       clearTimeout(s.timer)
-      cancelAnimationFrame(frame)
       state.current = null
       if (!s.active)
         return
@@ -125,89 +111,47 @@ function useDrag(onDrop: (cat: Category, to: Bucket) => void) {
   return { drag, start, wasDrag: () => moved.current }
 }
 
-/** Перенос в группу. Подкатегория в группе своей категории снова наследует её, а не хранит копию. */
-function moveTo(data: Data, c: Category, to: Bucket): Category {
-  const parent = data.categories.find(p => p.id === c.parentId)
-  return { ...c, bucket: parent && bucketOf(data, parent) === to ? undefined : to }
+/** Переносит категории в группу. Подкатегория в группе своей категории снова наследует её, а не хранит копию. */
+function moveAll(d: Data, ids: string[], to: Bucket): Data {
+  // сначала общие категории: их подкатегории могут переехать вместе с ними
+  const order = [...ids].sort((a, b) => Number(!!d.categories.find(c => c.id === a)?.parentId) - Number(!!d.categories.find(c => c.id === b)?.parentId))
+  return order.reduce((acc, id) => {
+    const c = acc.categories.find(x => x.id === id)
+    if (!c || bucketOf(acc, c) === to)
+      return acc
+    const parent = acc.categories.find(p => p.id === c.parentId)
+    const next = { ...c, bucket: parent && bucketOf(acc, parent) === to ? undefined : to }
+    return { ...acc, categories: acc.categories.map(x => (x.id === id ? next : x)) }
+  }, d)
 }
 
-/** Режим правки: две колонки рядом, категорию достаточно сдвинуть вбок или нажать. */
-function MoveBoard({ store }: { store: Store }) {
-  const { data } = store
-  const [last, setLast] = useState<{ cat: Category, to: Bucket } | null>(null)
-  const put = (c: Category, to: Bucket) => {
-    if (bucketOf(data, c) === to)
-      return
-    store.saveCategory(moveTo(data, c, to))
-    setLast({ cat: c, to })
-  }
-  const { drag, start, wasDrag } = useDrag(put)
-  const roots = data.categories.filter(c => c.kind === 'expense' && !c.parentId)
-
-  // подкатегория стоит под своей категорией, а перенесённая отдельно — в конце другой колонки, с полным именем
-  const rows = (b: Bucket) => [
-    ...roots.filter(c => bucketOf(data, c) === b).flatMap(c => [
-      { c, name: c.name, sub: false },
-      ...childrenOf(data, c.id).filter(x => bucketOf(data, x) === b).map(x => ({ c: x, name: x.name, sub: true })),
-    ]),
-    ...roots.filter(c => bucketOf(data, c) !== b).flatMap(c => childrenOf(data, c.id).filter(x => bucketOf(data, x) === b).map(x => ({ c: x, name: categoryPath(data, x.id), sub: false }))),
-  ]
-
+/** Две папки внизу экрана: нажатие переносит выбранное, на них же можно отпустить перетаскиваемую категорию. */
+function Folders({ data, cats, over, dragging, onPick }: { data: Data, cats: Category[], over: Bucket | null, dragging: boolean, onPick: (to: Bucket) => void }) {
   return (
-    <>
-      <div className="grid grid-cols-2 gap-2">
+    <div role="group" aria-label="Куда перенести" className="pb-safe-gap fixed inset-x-0 bottom-0 z-40 animate-sheet border-t border-line bg-bg px-4 pt-3 lg:left-60">
+      <div className="mx-auto grid max-w-xl grid-cols-2 gap-2">
         {(['need', 'want'] as const).map((b) => {
-          const to: Bucket = b === 'need' ? 'want' : 'need'
-          const list = rows(b)
+          const here = cats.every(c => bucketOf(data, c) === b)
+          const hot = over === b && !here
           return (
-            <section key={b} data-bucket={b} aria-label={BUCKET_LABEL[b]} className={cn('flex min-w-0 flex-col gap-1.5 rounded-lg border p-2 transition-colors', drag ? 'border-dashed border-muted' : 'border-line', drag?.over === b ? 'bg-surface-2' : 'bg-surface')}>
-              <h2 className="flex items-baseline justify-between gap-2 px-1 py-1 text-sm font-semibold">
-                <span className="truncate">{BUCKET_LABEL[b]}</span>
-                <span className="font-normal text-muted tabular-nums">{list.length}</span>
-              </h2>
-              {list.map(({ c, name, sub }) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-label={`${categoryPath(data, c.id)}: перенести в «${BUCKET_LABEL[to]}»`}
-                  className={cn('flex min-h-11 min-w-0 touch-pan-y items-center gap-2 rounded-md border border-line bg-surface py-1.5 pr-2 pl-3.5 text-left text-sm transition select-none touch-callout-none active:scale-97', sub && 'ml-4', drag?.cat.id === c.id && 'opacity-40')}
-                  onPointerDown={e => start(e, c)}
-                  onClick={() => !wasDrag() && put(c, to)}
-                >
-                  <CategoryIcon data={data} id={c.id} size="sm" />
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                </button>
-              ))}
-              {!list.length && <p className="px-1 py-3 text-sm text-muted">Пока пусто</p>}
-            </section>
+            <button
+              key={b}
+              type="button"
+              data-bucket={b}
+              disabled={here}
+              onClick={() => onPick(b)}
+              className={cn('flex h-24 min-w-0 flex-col items-start justify-between rounded-lg border p-3 text-left transition active:scale-97', here ? 'border-line bg-surface text-muted' : hot ? 'scale-103 border-fg bg-fg text-bg' : 'border-muted bg-surface-2 text-fg')}
+            >
+              {hot ? <IconFolderOpen /> : <IconFolder />}
+              <span className="flex w-full min-w-0 flex-col">
+                <span className="truncate font-semibold">{BUCKET_LABEL[b]}</span>
+                <span className="text-xs">{here ? 'сейчас здесь' : dragging ? (hot ? 'отпустите' : 'перетащите сюда') : cats.length > 1 ? `перенести ${cats.length}` : 'перенести'}</span>
+              </span>
+            </button>
           )
         })}
       </div>
-      <Muted>Перенос меняет план за все месяцы. Проценты у каждого месяца остаются свои.</Muted>
-
-      {last && (
-        <div role="status" className="sticky bottom-20 z-20 flex animate-enter items-center justify-between gap-3 rounded-md border border-line bg-surface-2 py-1.5 pr-2 pl-4 text-sm lg:bottom-4">
-          <span className="min-w-0 truncate">{`${last.cat.name} → ${BUCKET_LABEL[last.to]}`}</span>
-          <LinkButton
-            className="shrink-0"
-            onClick={() => {
-              store.saveCategory(last.cat)
-              setLast(null)
-            }}
-          >
-            Отменить
-          </LinkButton>
-        </div>
-      )}
-      {drag && (
-        <div aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-50" style={{ transform: `translate(${drag.x}px, ${drag.y}px)` }}>
-          <span className={cn(chipCls, 'absolute w-max -translate-x-1/2 -translate-y-full scale-105 border-fg')}>
-            <CategoryIcon data={data} id={drag.cat.id} size="sm" />
-            {categoryPath(data, drag.cat.id)}
-          </span>
-        </div>
-      )}
-    </>
+    </div>
   )
 }
 
@@ -217,35 +161,63 @@ export function CategoryGroups({ store, counts, onEdit }: { store: Store, counts
   const all = data.categories.filter(c => c.kind === 'expense')
   // переносить можно только в режиме правки, чтобы не сдвинуть категорию случайно
   const [editing, setEditing] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  // прежние группы перенесённых категорий — для отмены
+  const [last, setLast] = useState<{ text: string, before: Category[] } | null>(null)
+  const move = (ids: string[], to: Bucket) => {
+    const next = moveAll(data, ids, to)
+    const before = data.categories.filter(c => next.categories.find(x => x.id === c.id) !== c)
+    setPicked([])
+    if (!before.length)
+      return
+    store.update(d => moveAll(d, ids, to))
+    setLast({ before, text: `${before.length > 1 ? `Категорий: ${before.length}` : before[0].name} → ${BUCKET_LABEL[to]}` })
+  }
+  // если тянут одну из выбранных, едут все выбранные
+  const group = (id: string) => (picked.includes(id) ? picked : [id])
+  const { drag, start, wasDrag } = useDrag((c, to) => move(group(c.id), to))
+  const active = drag ? group(drag.cat.id) : picked
   const parents = all.filter(c => !c.parentId && childrenOf(data, c.id).length > 0)
 
-  const chip = (c: Category, name: string) => (
-    <Chip key={c.id} onClick={() => onEdit(c)}>
-      <CategoryIcon data={data} id={c.id} size="sm" />
-      {name}
-      {counts.get(c.id) ? <span className="text-xs text-muted tabular-nums">{counts.get(c.id)}</span> : null}
-    </Chip>
-  )
+  const chip = (c: Category, name: string) => {
+    const on = picked.includes(c.id)
+    return (
+      <Chip
+        key={c.id}
+        soft
+        aria-pressed={editing ? on : undefined}
+        className={cn(editing && 'touch-pan-y select-none touch-callout-none', drag && active.includes(c.id) && 'opacity-40')}
+        onPointerDown={editing ? e => start(e, c) : undefined}
+        onClick={() => {
+          if (!editing)
+            return onEdit(c)
+          if (wasDrag())
+            return
+          setLast(null)
+          setPicked(on ? picked.filter(id => id !== c.id) : [...picked, c.id])
+        }}
+      >
+        <CategoryIcon data={data} id={c.id} size="sm" />
+        {name}
+        {on ? <IconCheck size={16} /> : counts.get(c.id) ? <span className="text-xs text-muted tabular-nums">{counts.get(c.id)}</span> : null}
+      </Chip>
+    )
+  }
 
   const head = (
     <div className="flex items-start justify-between gap-4">
       <Muted>
         {editing
-          ? 'Сдвиньте категорию вбок, в другую колонку, или просто нажмите на неё.'
+          ? 'Нажмите на одну или несколько категорий, затем на папку внизу.'
           : 'Нажмите на категорию, чтобы поменять название, иконку или подкатегории.'}
       </Muted>
-      <Button variant={editing ? 'primary' : 'secondary'} className="shrink-0" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? 'Готово' : 'Изменить группы'}</Button>
+      <Button variant={editing ? 'primary' : 'secondary'} className="shrink-0" aria-pressed={editing} onClick={() => {
+          setEditing(!editing)
+          setPicked([])
+          setLast(null)
+        }}>{editing ? 'Готово' : 'Изменить группы'}</Button>
     </div>
   )
-
-  if (editing) {
-    return (
-      <>
-        {head}
-        <MoveBoard store={store} />
-      </>
-    )
-  }
 
   return (
     <>
@@ -253,7 +225,7 @@ export function CategoryGroups({ store, counts, onEdit }: { store: Store, counts
       {(['need', 'want'] as const).map((b) => {
         const list = all.filter(c => bucketOf(data, c) === b && (!c.parentId || c.bucket))
         return (
-          <Card key={b} data-group={b} className={cardPad}>
+          <Card key={b} data-group={b} data-bucket={editing ? b : undefined} className={cardPad}>
             <SectionTitle action={<LinkButton onClick={() => onEdit({ id: uid(), name: '', kind: 'expense', icon: 'tag', bucket: b })}>Добавить</LinkButton>}>
               <span className="flex items-baseline gap-2">
                 {BUCKET_LABEL[b]}
@@ -281,6 +253,38 @@ export function CategoryGroups({ store, counts, onEdit }: { store: Store, counts
             </div>
           ))}
         </Card>
+      )}
+      {editing && (
+        <>
+          <Muted>Перенос меняет план за все месяцы. Проценты у каждого месяца остаются свои.</Muted>
+          {/* место под папками, чтобы они не закрывали последние категории */}
+          <div className="h-12" aria-hidden="true" />
+        </>
+      )}
+      {last && !active.length && (
+        <div role="status" className="sticky bottom-20 z-20 flex animate-enter items-center justify-between gap-3 rounded-md border border-line bg-surface-2 py-1.5 pr-2 pl-4 text-sm lg:bottom-4">
+          <span className="min-w-0 truncate">{last.text}</span>
+          <LinkButton
+            className="shrink-0"
+            onClick={() => {
+              const old = new Map(last.before.map(c => [c.id, c.bucket]))
+              store.update(d => ({ ...d, categories: d.categories.map(c => (old.has(c.id) ? { ...c, bucket: old.get(c.id) } : c)) }))
+              setLast(null)
+            }}
+          >
+            Отменить
+          </LinkButton>
+        </div>
+      )}
+      {active.length > 0 && <Folders data={data} cats={all.filter(c => active.includes(c.id))} over={drag?.over ?? null} dragging={!!drag} onPick={to => move(picked, to)} />}
+      {drag && (
+        <div aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-50" style={{ transform: `translate(${drag.x}px, ${drag.y}px)` }}>
+          <span className={cn(chipCls, 'absolute w-max -translate-x-1/2 -translate-y-full scale-105 border-fg')}>
+            <CategoryIcon data={data} id={drag.cat.id} size="sm" />
+            {categoryPath(data, drag.cat.id)}
+            {active.length > 1 && <span className="text-xs text-muted">{`и ещё ${active.length - 1}`}</span>}
+          </span>
+        </div>
       )}
     </>
   )

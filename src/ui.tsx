@@ -63,7 +63,7 @@ export function LinkButton({ className, ...p }: ButtonHTMLAttributes<HTMLButtonE
 const chipBase = 'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-sm transition active:scale-95'
 export const chipCls = `${chipBase} aria-checked:border-fg aria-checked:bg-fg aria-checked:text-bg aria-pressed:border-fg aria-pressed:bg-fg aria-pressed:text-bg`
 /** Спокойный выбор: серая заливка вместо контрастной, для второстепенного уровня. */
-const chipSoft = `${chipBase} aria-checked:border-muted aria-checked:bg-surface-2`
+const chipSoft = `${chipBase} aria-checked:border-muted aria-checked:bg-surface-2 aria-pressed:border-muted aria-pressed:bg-surface-2`
 
 export function Chip({ className, soft, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { soft?: boolean }) {
   return <button type="button" className={cn(soft ? chipSoft : chipCls, className)} {...p} />
