@@ -3,9 +3,10 @@ import type { Category, Store } from '../store'
 import { useState } from 'react'
 import { BUCKET_LABEL, bucketOf, planAt, planUntil, PRESETS, sharesText, withPlan } from '../budget'
 import { CategoryIcon } from '../components/CategoryIcon'
+import { SavingsSheet } from '../components/SavingsSheet'
 import { money, monthTitle, parseAmount, symbolOf } from '../format'
 import { categoryPath, monthKey, shiftMonth, todayISO } from '../store'
-import { Actions, Button, Card, cardPad, Chip, Chips, cn, ErrorText, Field, inputCls, Muted, SectionTitle, Segmented, Suffix } from '../ui'
+import { Actions, Button, Card, cardPad, Chip, Chips, cn, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Segmented, Suffix } from '../ui'
 import { MonthSwitch } from './shared'
 
 const PARTS = [['need', 'Обязательное'], ['want', 'Желания'], ['save', 'Отложить']] as const
@@ -171,10 +172,17 @@ function Buckets({ store }: { store: Store }) {
 
 export function BudgetPage({ store, month, setMonth }: { store: Store, month: string, setMonth: (m: string) => void }) {
   const { data } = store
+  const [choosing, setChoosing] = useState(false)
+  const jars = data.accounts.filter(a => a.savings)
   return (
     <>
       <MonthSwitch month={month} setMonth={setMonth} />
       <PlanForm key={month} store={store} month={month} />
+      <Card className={cardPad}>
+        <SectionTitle action={<LinkButton onClick={() => setChoosing(true)}>Выбрать</LinkButton>}>Куда откладываю</SectionTitle>
+        <Muted>{jars.length ? jars.map(a => `${a.name} (${symbolOf(data, a.currency)})`).join(', ') : 'Счёт не выбран'}</Muted>
+      </Card>
+      {choosing && <SavingsSheet store={store} onClose={() => setChoosing(false)} />}
       {data.budgets.length > 1 && (
         <Card className={cardPad}>
           <SectionTitle>История плана</SectionTitle>

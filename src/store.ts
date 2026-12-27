@@ -678,6 +678,29 @@ export function sumKind(data: Data, txs: Tx[], kind: 'income' | 'expense', to: s
   return txs.reduce((s, t) => t.kind === kind ? s + txIn(data, t, to) : s, 0)
 }
 
+/** Делает счёт копилкой или обычным. Копилка не может быть счётом для трат по умолчанию. */
+export function withSavings(d: Data, id: string, savings: boolean): Data {
+  const accounts = d.accounts.map(a => (a.id === id ? { ...a, savings } : a))
+  const keep = accounts.some(a => a.id === d.defaultAccountId && !a.savings)
+  return { ...d, accounts, defaultAccountId: keep ? d.defaultAccountId : accounts.find(a => !a.savings)?.id ?? '' }
+}
+
+/**
+ * Отделяет от счёта копилку: amount переходит через начальные остатки, без операции,
+ * поэтому общая сумма денег та же, а в статистике месяца ничего не появляется. Сам счёт становится обычным.
+ */
+export function splitSavings(d: Data, id: string, name: string, amount: number): Data {
+  const from = accountOf(d, id)
+  if (!from)
+    return d
+  const jar: Account = { id: uid(), name, currency: from.currency, savings: true, target: 0, initial: amount }
+  const next = withSavings(d, id, false)
+  return {
+    ...next,
+    accounts: next.accounts.flatMap(a => (a.id === id ? [{ ...a, initial: Math.round((a.initial - amount) * 100) / 100 }, jar] : [a])),
+  }
+}
+
 /** Сколько за период отложено: переводы в копилки минус переводы из копилок. */
 export function savedIn(data: Data, txs: Tx[], to: string): number {
   let s = 0

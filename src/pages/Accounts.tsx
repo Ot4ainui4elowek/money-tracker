@@ -7,6 +7,7 @@ import { Progress } from '../components/Charts'
 import { IconChevronRight, IconEyeOff, IconSavings, IconStar } from '../components/Icons'
 import { iconLabel, iconOf } from '../icons'
 import { ColorPicker } from '../components/ColorPicker'
+import { SavingsSheet } from '../components/SavingsSheet'
 import { Sheet } from '../components/Sheet'
 import { colorVar, formatRate, isColorKey, money, parseAmount, symbolOf } from '../format'
 import { ACCOUNT_SIZES, balance, convert, totalIn, uid, viewOf } from '../store'
@@ -284,6 +285,7 @@ function DeleteAccount({ store, account, used, onBack, onDone }: { store: Store,
 export default function AccountsPage({ store, view, setView }: PageProps) {
   const { data } = store
   const [draft, setDraft] = useState<AccountDraft | null>(null)
+  const [choosing, setChoosing] = useState(false)
   const regular = data.accounts.filter(a => !a.savings)
   const savings = data.accounts.filter(a => a.savings)
   const fmt = (n: number) => money(data, n, view)
@@ -337,7 +339,16 @@ export default function AccountsPage({ store, view, setView }: PageProps) {
 
   const group = (title: string, list: Account[], isSavings: boolean, empty: string) => (
     <section>
-      <SectionTitle action={<LinkButton onClick={() => create(isSavings)}>Добавить</LinkButton>}>{title}</SectionTitle>
+      <SectionTitle
+        action={(
+          <span className="flex gap-3">
+            {isSavings && data.accounts.length > 0 && <LinkButton onClick={() => setChoosing(true)}>Выбрать</LinkButton>}
+            <LinkButton onClick={() => create(isSavings)}>Добавить</LinkButton>
+          </span>
+        )}
+      >
+        {title}
+      </SectionTitle>
       {list.length
         ? <Card className="overflow-hidden"><ul className="divide-y divide-line">{list.map(row)}</ul></Card>
         : <Empty>{empty}</Empty>}
@@ -349,6 +360,7 @@ export default function AccountsPage({ store, view, setView }: PageProps) {
       <Totals data={data} view={view} setView={setView} total={fmt(free + stash)} free={fmt(free)} stash={fmt(stash)} />
       {group('Счета', regular, false, 'Добавьте счёт, с которого тратите: карта, наличные…')}
       {group('Копилки', savings, true, 'Создайте копилку: «Подушка», «Отпуск», «Ремонт»…')}
+      {choosing && <SavingsSheet store={store} onClose={() => setChoosing(false)} />}
       {draft && <AccountSheet store={store} draft={draft} onClose={() => setDraft(null)} />}
     </>
   )
