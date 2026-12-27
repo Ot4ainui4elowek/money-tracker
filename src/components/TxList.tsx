@@ -1,7 +1,7 @@
 import type { Data, Tx } from '../store'
 import { memo, useState } from 'react'
 import { dayTitle, money } from '../format'
-import { accountOf, categoryName, inStats, todayISO, txIn } from '../store'
+import { accountOf, categoryPath, inStats, todayISO, txIn } from '../store'
 import { Button, cn, Empty } from '../ui'
 import { CategoryIcon } from './CategoryIcon'
 
@@ -14,7 +14,7 @@ const Row = memo(({ t, data, onOpen }: { t: Tx, data: Data, onOpen: (t: Tx) => v
   const to = accountOf(data, t.toAccountId)
   const cur = from?.currency ?? data.mainCurrency
   const isTransfer = t.kind === 'transfer'
-  const title = isTransfer ? `${from?.name ?? '?'} → ${to?.name ?? '?'}` : categoryName(data, t.category)
+  const title = isTransfer ? `${from?.name ?? '?'} → ${to?.name ?? '?'}` : categoryPath(data, t.category)
   const sub = [isTransfer ? '' : from?.name, t.note, t.excluded && 'не в статистике'].filter(Boolean).join(' · ')
   return (
     <li className="border-line not-first:border-t">

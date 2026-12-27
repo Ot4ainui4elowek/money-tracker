@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Data, Kind, Store, Tx } from '../store'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatRate, money, parseAmount, symbolOf } from '../format'
-import { accountOf, balance, convert, todayISO, uid } from '../store'
+import { accountOf, balance, childrenOf, convert, rootOf, todayISO, uid } from '../store'
 import { btnVariants, Button, Chip, Chips, cn, ErrorText, LinkButton, Segmented, Switch } from '../ui'
 import { CategorySheet } from './Categories'
 import { CategoryIcon } from './CategoryIcon'
@@ -79,31 +79,45 @@ function CategoryGrid({ data, kind, usage, value, all, onAll, onNew, onChange }:
   value: string
   all: boolean
   onAll: () => void
-  onNew: () => void
+  onNew: (parentId?: string) => void
   onChange: (id: string) => void
 }) {
-  const list = data.categories.filter(c => c.kind === kind).sort((a, b) => (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0))
+  // в плитках — категории верхнего уровня; подкатегории выбранной — строкой ниже
+  const root = value ? rootOf(data, value) : ''
+  const subs = root ? childrenOf(data, root).sort((a, b) => (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0)) : []
+  const list = data.categories.filter(c => c.kind === kind && !c.parentId).sort((a, b) => (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0))
   const more = !all && list.length > LIMIT + 1
   let shown = more ? list.slice(0, LIMIT) : list
   // выбранная категория всегда на виду
-  if (more && value && !shown.some(c => c.id === value)) {
-    const sel = list.find(c => c.id === value)
+  if (more && root && !shown.some(c => c.id === root)) {
+    const sel = list.find(c => c.id === root)
     if (sel)
       shown = [...shown.slice(0, LIMIT - 1), sel]
   }
   const tile = 'flex min-w-0 animate-fade flex-col items-center gap-1 rounded-md px-1 py-2 text-xs transition active:scale-95 active:bg-surface-2'
   return (
-    <div role="radiogroup" aria-label="Категория" className="grid grid-cols-4 gap-1">
-      {shown.map(c => (
-        <button key={c.id} type="button" role="radio" aria-checked={value === c.id} onClick={() => onChange(c.id)} className={cn(tile, 'aria-checked:bg-surface-2 aria-checked:font-medium *:first:transition-transform aria-checked:*:first:scale-110')}>
-          <CategoryIcon data={data} id={c.id} />
-          <span className="w-full truncate text-center">{c.name}</span>
+    <div className="flex flex-col gap-3">
+      <div role="radiogroup" aria-label="Категория" className="grid grid-cols-4 gap-1">
+        {shown.map(c => (
+          <button key={c.id} type="button" role="radio" aria-checked={root === c.id} onClick={() => onChange(c.id)} className={cn(tile, 'aria-checked:bg-surface-2 aria-checked:font-medium *:first:transition-transform aria-checked:*:first:scale-110')}>
+            <CategoryIcon data={data} id={c.id} />
+            <span className="w-full truncate text-center">{c.name}</span>
+          </button>
+        ))}
+        <button type="button" onClick={() => (more ? onAll() : onNew())} className={cn(tile, 'text-muted')}>
+          <span className="grid size-10 place-items-center rounded-md border border-dashed border-line">{more ? <IconMore /> : <IconPlus />}</span>
+          <span>{more ? `Ещё ${list.length - shown.length}` : 'Новая'}</span>
         </button>
-      ))}
-      <button type="button" onClick={more ? onAll : onNew} className={cn(tile, 'text-muted')}>
-        <span className="grid size-10 place-items-center rounded-md border border-dashed border-line">{more ? <IconMore /> : <IconPlus />}</span>
-        <span>{more ? `Ещё ${list.length - shown.length}` : 'Новая'}</span>
-      </button>
+      </div>
+      {subs.length > 0 && (
+        <Chips role="radiogroup" aria-label="Подкатегория" className="animate-enter">
+          <Chip role="radio" aria-checked={value === root} onClick={() => onChange(root)}>Общее</Chip>
+          {subs.map(c => (
+            <Chip key={c.id} role="radio" aria-checked={value === c.id} onClick={() => onChange(c.id)}>{c.name}</Chip>
+          ))}
+          <Chip className="border-dashed text-muted" aria-label="Новая подкатегория" onClick={() => onNew(root)}>+</Chip>
+        </Chips>
+      )}
     </div>
   )
 }
@@ -151,10 +165,17 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
   // Категории — сначала самые частые
   const usage = useMemo(() => {
     const m = new Map<string, number>()
-    for (const t of data.txs) m.set(t.category, (m.get(t.category) ?? 0) + 1)
+    for (const t of data.txs) {
+      m.set(t.category, (m.get(t.category) ?? 0) + 1)
+      // операции подкатегорий поднимают и саму категорию
+      const root = rootOf(data, t.category)
+      if (root !== t.category)
+        m.set(root, (m.get(root) ?? 0) + 1)
+    }
     return m
-  }, [data.txs])
-  const [newCat, setNewCat] = useState(false)
+  }, [data])
+  // новая категория; строка — id категории, внутри которой её создаём
+  const [newCat, setNewCat] = useState<string | null>(null)
   const [newCatId, setNewCatId] = useState(uid)
   const [ask, confirmEl] = useConfirm()
 
@@ -363,7 +384,7 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
                 value={category}
                 all={allCats}
                 onAll={() => setAllCats(true)}
-                onNew={() => setNewCat(true)}
+                onNew={parentId => setNewCat(parentId ?? '')}
                 onChange={(id) => {
                   setCategory(id)
                   setError('')
@@ -393,11 +414,11 @@ export function TxSheet({ store, tx, kind: kind0, accountId: acc0, toAccountId: 
       </div>
       {confirmEl}
 
-      {newCat && kind !== 'transfer' && (
+      {newCat !== null && kind !== 'transfer' && (
         <CategorySheet
           store={store}
-          cat={{ id: newCatId, name: '', kind, icon: 'tag' }}
-          onClose={() => setNewCat(false)}
+          cat={{ id: newCatId, name: '', kind, icon: 'tag', ...(newCat ? { parentId: newCat } : {}) }}
+          onClose={() => setNewCat(null)}
           onSaved={(id) => {
             setCategory(id)
             setError('')

@@ -1,6 +1,7 @@
 import type { PageProps } from './shared'
 import { useMemo, useState } from 'react'
 import { AccountTile } from '../components/AccountTile'
+import { BudgetCard } from '../components/BudgetCard'
 import { Donut } from '../components/Charts'
 import { backupDue, markBackup } from '../backup'
 import { IconArrowDown, IconArrowUp, IconBell, IconSavings } from '../components/Icons'
@@ -147,6 +148,8 @@ export default function HomePage({ store, month, setMonth, view, setView, newTx 
           )}
         </dl>
       </section>
+
+      <BudgetCard key={`plan-${month}`} data={data} txs={monthTxs} month={month} view={view} />
 
       <section key={`stats-${month}`} className="grid animate-enter grid-cols-3 gap-2">
         {stats.map(st => (

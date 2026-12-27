@@ -3,14 +3,16 @@ import type { Currency, Store } from '../store'
 import type { PageProps } from './shared'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { CategoryEditor } from '../components/Categories'
-import { IconArrowDown, IconArrowUp, IconChevronRight, IconCloud, IconCoins, IconDatabase, IconDownload, IconPhone, IconShare, IconSheet, IconTrash, IconUpload } from '../components/Icons'
+import { IconArrowDown, IconArrowUp, IconChevronRight, IconCloud, IconCoins, IconDatabase, IconDownload, IconPhone, IconPlan, IconShare, IconSheet, IconTrash, IconUpload } from '../components/Icons'
 import { markBackup } from '../backup'
 import { useConfirm } from '../components/Confirm'
 import { Sheet } from '../components/Sheet'
 import { dateTitle, formatRate } from '../format'
 import { useInstall } from '../hooks'
-import { EPOCH, parseData, todayISO } from '../store'
+import { EPOCH, monthKey, parseData, todayISO } from '../store'
 import { useSync } from '../sync/engine'
+import { planAt, sharesText } from '../budget'
+import { BudgetPage } from './BudgetPage'
 import { isSettingsPage, SETTINGS_PAGES } from './settingsPages'
 import { SyncPage } from './SyncPage'
 import { Actions, Button, Card, cardPad, cn, ErrorText, Field, inputCls, LinkButton, Muted, SectionTitle, Suffix } from '../ui'
@@ -316,7 +318,7 @@ function DataPage({ store }: { store: Store }) {
   )
 }
 
-export default function SettingsPage({ store, setView, sub }: PageProps) {
+export default function SettingsPage({ store, month, setMonth, setView, sub }: PageProps) {
   const { data } = store
   const install = useInstall()
   const [importing, setImporting] = useState(false)
@@ -324,10 +326,13 @@ export default function SettingsPage({ store, setView, sub }: PageProps) {
   const main = data.currencies.find(c => c.code === data.mainCurrency)
   const sync = useSync()
   const syncValue = sync.phase === 'ready' ? (sync.error ? 'Ошибка' : 'Вкл') : sync.phase === 'off' ? undefined : 'Выкл'
+  const plan = planAt(data, monthKey(todayISO()))
   const count = (k: 'expense' | 'income') => data.categories.filter(c => c.kind === k).length
 
   if (page === 'install')
     return <Install />
+  if (page === 'budget')
+    return <BudgetPage store={store} month={month} setMonth={setMonth} />
   if (page === 'currencies')
     return <Currencies store={store} setView={setView} />
   if (page === 'expense' || page === 'income')
@@ -346,6 +351,7 @@ export default function SettingsPage({ store, setView, sub }: PageProps) {
         </Menu>
       )}
       <Menu>
+        <MenuRow icon={<IconPlan />} title={SETTINGS_PAGES.budget} value={plan ? sharesText(plan) : 'Выкл'} href={href('budget')} />
         <MenuRow icon={<IconCoins />} title={SETTINGS_PAGES.currencies} value={main?.symbol} href={href('currencies')} />
         <MenuRow icon={<IconArrowUp />} title={SETTINGS_PAGES.expense} value={count('expense')} href={href('expense')} />
         <MenuRow icon={<IconArrowDown />} title={SETTINGS_PAGES.income} value={count('income')} href={href('income')} />

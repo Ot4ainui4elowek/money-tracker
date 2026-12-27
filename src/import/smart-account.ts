@@ -259,8 +259,9 @@ export function applyImport(data: Data, plan: ImportPlan, targets: Record<string
     const n = name || 'Другое'
     // source — имя из файла: после переименования категории новые операции попадут в неё же
     const fresh = normalizeCategory({ id: uid(), name: n, kind, source: n })
-    let c = categories.find(x => x.kind === kind && (x.source ?? x.name) === n)
-      ?? categories.find(x => x.kind === kind && x.name.toLowerCase() === fresh.name.toLowerCase())
+    let c = categories.find(x => x.kind === kind && x.source === n)
+      ?? categories.find(x => x.kind === kind && !x.parentId && (x.source ?? x.name) === n)
+      ?? categories.find(x => x.kind === kind && !x.parentId && x.name.toLowerCase() === fresh.name.toLowerCase())
     if (!c) {
       c = fresh
       categories.push(c)
@@ -356,7 +357,9 @@ export function applyImport(data: Data, plan: ImportPlan, targets: Record<string
     const usedAcc = new Set(allTxs.flatMap(t => [t.accountId, t.toAccountId ?? '']))
     finalAccounts = accounts.filter(a => usedAcc.has(a.id) || a.initial !== 0)
     const usedCat = new Set(allTxs.map(t => `${t.kind}|${t.category}`))
-    finalCategories = categories.filter(c => usedCat.has(`${c.kind}|${c.id}`))
+    const inUse = (c: Category) => usedCat.has(`${c.kind}|${c.id}`)
+    // категория без своих операций остаётся, если они есть у её подкатегорий
+    finalCategories = categories.filter(c => inUse(c) || categories.some(x => x.parentId === c.id && inUse(x)))
     for (const kind of ['expense', 'income'] as const) {
       if (!finalCategories.some(c => c.kind === kind))
         finalCategories.push(categories.find(c => c.kind === kind) ?? { id: uid(), name: 'Другое', kind, icon: 'other' })

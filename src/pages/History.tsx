@@ -2,7 +2,7 @@ import type { Kind } from '../store'
 import type { PageProps } from './shared'
 import { useMemo, useState } from 'react'
 import { TxList } from '../components/TxList'
-import { accountOf, categoryName, monthKey, sortTxs } from '../store'
+import { accountOf, categoryPath, monthKey, sortTxs } from '../store'
 import { Chip, Chips, inputCls, Segmented } from '../ui'
 import { MonthSwitch } from './shared'
 
@@ -32,7 +32,7 @@ export default function HistoryPage({ store, month, setMonth, view, openTx }: Pa
     if (!q)
       return true
     const names = `${accountOf(data, t.accountId)?.name ?? ''} ${accountOf(data, t.toAccountId)?.name ?? ''}`
-    if (`${t.kind === 'transfer' ? '' : categoryName(data, t.category)} ${names} ${t.note}`.toLowerCase().includes(q))
+    if (`${t.kind === 'transfer' ? '' : categoryPath(data, t.category)} ${names} ${t.note}`.toLowerCase().includes(q))
       return true
     const amounts = [t.amount, t.kind === 'transfer' ? t.toAmount : undefined].filter(a => a !== undefined).map(a => String(a).replace('.', ','))
     return /\d/.test(qNum) && amounts.some(a => a.includes(qNum))

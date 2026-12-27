@@ -17,6 +17,8 @@ interface Meta {
   key: 'meta'
   mainCurrency: string
   defaultAccountId: string
+  /** Планы месяца: их единицы, отдельное хранилище не нужно. Нет — данные прежней версии */
+  budgets?: Data['budgets']
   order: Record<Exclude<Coll, 'txs'>, string[]>
 }
 
@@ -66,6 +68,7 @@ function metaOf(d: Data): Meta {
     key: 'meta',
     mainCurrency: d.mainCurrency,
     defaultAccountId: d.defaultAccountId,
+    budgets: d.budgets,
     order: {
       currencies: d.currencies.map(c => c.code),
       accounts: d.accounts.map(a => a.id),
@@ -101,6 +104,7 @@ export async function loadData(): Promise<unknown | null> {
     accounts: sortBy(accounts, meta.order.accounts, a => a.id),
     categories: sortBy(categories, meta.order.categories, c => c.id),
     txs,
+    budgets: meta.budgets,
   }
 }
 

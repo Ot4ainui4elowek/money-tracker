@@ -13,7 +13,7 @@ import { kvGet, kvSet } from '../db'
 import { parseData } from '../store'
 import { firebaseConfig } from './config'
 import { decryptJSON, encryptJSON, newDataKey, newRecoveryCode, packPlain, unpackPlain, unwrapWithCode, unwrapWithPassword, wrapWithCode, wrapWithPassword } from './crypto'
-import { mergeInto, same } from './merge'
+import { mergeInto, restoreLost, same } from './merge'
 
 export type Phase = 'off' | 'loading' | 'signed-out' | 'locked' | 'choose' | 'ready'
 
@@ -134,8 +134,16 @@ async function readCloud(): Promise<CloudDoc | null> {
 }
 
 async function decode(d: CloudDoc, k: CryptoKey | null): Promise<Data> {
+  return (await decodeFull(d, k)).data
+}
+
+/** outdated — снимок записан прежней версией приложения, без планов и подкатегорий. */
+async function decodeFull(d: CloudDoc, k: CryptoKey | null): Promise<{ data: Data, outdated: boolean }> {
   const blob = d.data.toUint8Array()
-  return parseData(isEnc(d) ? await decryptJSON(k!, blob) : await unpackPlain(blob))
+  const raw = isEnc(d) ? await decryptJSON(k!, blob) : await unpackPlain(blob)
+  const data = parseData(raw)
+  const outdated = !(raw as Partial<Data>).budgets
+  return { data: outdated ? restoreLost(data, base) : data, outdated }
 }
 
 async function encode(data: Data, k: CryptoKey | null): Promise<Uint8Array> {
@@ -466,9 +474,9 @@ async function syncOnce() {
       const useKey = enc ? k : null
       let next = local
       if (doc.rev !== rev) {
-        const remote = await decode(doc, useKey)
+        const { data: remote, outdated } = await decodeFull(doc, useKey)
         next = mergeInto(base, local, remote)
-        if (same(next, remote))
+        if (same(next, remote) && !outdated)
           return { data: remote, rev: doc.rev, key: useKey }
       }
       else if (base && same(local, base)) {

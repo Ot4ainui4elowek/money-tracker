@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react'
 import { memo } from 'react'
 import { REST_COLOR } from '../format'
+import { cn } from '../ui'
+import { IconChevronRight } from './Icons'
 
 const W = 360
 const H = 232
@@ -9,7 +11,7 @@ const CY = H / 2
 const R = 52
 const GAP = 17 // минимальное расстояние между подписями по вертикали
 
-interface Part { key: string, name: string, value: number, color: string }
+interface Part { key: string, name: string, value: number, color: string, parts?: { key: string, name: string, value: number }[] }
 
 const short = (s: string) => (s.length > 10 ? `${s.slice(0, 9)}…` : s)
 
@@ -48,7 +50,7 @@ export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: numb
   const c = 2 * Math.PI * R
   const top = items.slice(0, 6)
   const rest = items.slice(6).reduce((s, i) => s + i.value, 0)
-  const parts = rest > 0 ? [...top, { key: 'rest', name: 'Другое', value: rest, color: REST_COLOR }] : top
+  const parts = rest > 0 ? [...top, { key: 'rest', name: 'Другое', value: rest, color: REST_COLOR, parts: items.slice(6) }] : top
   const labels = total > 0 ? layoutLabels(parts, total) : []
   const pct = (v: number) => Math.round((v / total) * 100)
   let offset = 0
@@ -109,25 +111,52 @@ export const Donut = memo(({ items, fmt, total }: { items: Part[], fmt: (n: numb
           <text x={CX} y={CY + 10} textAnchor="middle" className="fill-fg text-sm font-semibold tabular-nums">{fmt(total)}</text>
         </svg>
       </figure>
-      <ul className="flex w-full flex-col gap-2">
-        {parts.map(p => (
-          <li key={p.key} className="flex items-center gap-3 text-sm">
-            <span className="size-2.5 shrink-0 rounded-full bg-(--c)" style={{ '--c': p.color } as CSSProperties} aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate">{p.name}</span>
-            <span className="font-medium tabular-nums">{fmt(p.value)}</span>
-            <span className="w-9 text-right text-xs text-muted tabular-nums">{pct(p.value)}%</span>
-          </li>
-        ))}
+      <ul className="flex w-full flex-col">
+        {parts.map((p) => {
+          const row = (
+            <>
+              <span className="size-2.5 shrink-0 rounded-full bg-(--c)" style={{ '--c': p.color } as CSSProperties} aria-hidden="true" />
+              <span className="flex min-w-0 flex-1 items-center gap-1">
+                <span className="truncate">{p.name}</span>
+                {!!p.parts?.length && <span className="shrink-0 text-muted transition-transform duration-300 group-open:rotate-90"><IconChevronRight /></span>}
+              </span>
+              <span className="font-medium tabular-nums">{fmt(p.value)}</span>
+              <span className="w-9 text-right text-xs text-muted tabular-nums">{pct(p.value)}%</span>
+            </>
+          )
+          if (!p.parts?.length)
+            return <li key={p.key} className="flex min-h-8 items-center gap-3 text-sm">{row}</li>
+          // из чего сложилась сумма: подкатегории, а у «Другого» — остальные категории
+          return (
+            <li key={p.key} className="text-sm">
+              <details className="group">
+                <summary className="flex min-h-8 cursor-pointer list-none items-center gap-3">{row}</summary>
+                <ul className="flex animate-enter flex-col gap-1.5 py-1.5 pl-5.5 text-muted">
+                  {p.parts.map(s => (
+                    <li key={s.key} className="flex items-center gap-3">
+                      <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                      <span className="tabular-nums">{fmt(s.value)}</span>
+                      <span className="w-9 text-right text-xs tabular-nums">{pct(s.value)}%</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </li>
+          )
+        })}
       </ul>
     </div>
   )
 })
 
-export function Progress({ value, max }: { value: number, max: number }) {
-  const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0
+const BAR = { saving: 'bg-saving', expense: 'bg-expense', fg: 'bg-fg' } as const
+
+export function Progress({ value, max, tone = 'saving', label }: { value: number, max: number, tone?: keyof typeof BAR, label?: string }) {
+  // план 0%: любая трата — уже полная полоса
+  const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : value > 0 ? 100 : 0
   return (
-    <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
-      <span className="block h-full rounded-full bg-saving transition-all duration-500" style={{ width: `${pct}%` }} />
+    <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+      <span className={cn('block h-full rounded-full transition-all duration-500', BAR[tone])} style={{ width: `${pct}%` }} />
     </div>
   )
 }

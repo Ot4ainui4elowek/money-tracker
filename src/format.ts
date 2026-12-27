@@ -86,6 +86,9 @@ export function categoryColor(data: Data, id: string): string {
     return REST_COLOR
   if (isColorKey(c.color))
     return colorVar(c.color!)
+  // подкатегория без своего цвета — цвета той, в которую входит
+  if (c.parentId && data.categories.some(x => x.id === c.parentId && !x.parentId))
+    return categoryColor(data, c.parentId)
   return colorFor(id, data.categories.filter(x => x.kind === c.kind).indexOf(c))
 }
 

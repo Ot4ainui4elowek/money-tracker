@@ -1,4 +1,6 @@
+import type { BudgetPlan, Bucket } from './budget'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { parseBudgets } from './budget'
 import { clearLegacy, loadData, readLegacy, saveDiff } from './db'
 import { guessIcon, stripEmoji } from './icons'
 
@@ -194,6 +196,10 @@ export interface Category {
   source?: string
   /** Цвет из набора CATEGORY_COLORS (format.ts); нет — подбирается автоматически */
   color?: string
+  /** Категория, в которую входит эта («Софа» → «Еда»). Вложенность — один уровень */
+  parentId?: string
+  /** Группа в плане месяца (только расходы); нет — как у родителя или по иконке, см. budget.ts */
+  bucket?: Bucket
 }
 
 export interface Data {
@@ -206,6 +212,8 @@ export interface Data {
   defaultAccountId: string
   txs: Tx[]
   categories: Category[]
+  /** Планы месяца, по возрастанию from */
+  budgets: BudgetPlan[]
 }
 
 
@@ -257,6 +265,7 @@ function emptyData(): Data {
     defaultAccountId: main.id,
     txs: [],
     categories: defaultCategories(),
+    budgets: [],
   }
 }
 
@@ -307,7 +316,8 @@ export function parseData(raw: unknown): Data {
   if (Array.isArray(r.categories)) {
     categories = (r.categories as Category[])
       .filter(c => c && typeof c.name === 'string' && (c.kind === 'expense' || c.kind === 'income'))
-      .map(c => normalizeCategory({ id: String(c.id || uid()), name: c.name, kind: c.kind, ...(typeof c.icon === 'string' && c.icon ? { icon: c.icon } : {}), ...(typeof c.source === 'string' ? { source: c.source } : {}), ...(typeof c.color === 'string' && c.color ? { color: c.color } : {}) }))
+      .map(c => normalizeCategory({ id: String(c.id || uid()), name: c.name, kind: c.kind, ...(typeof c.icon === 'string' && c.icon ? { icon: c.icon } : {}), ...(typeof c.source === 'string' ? { source: c.source } : {}), ...(typeof c.color === 'string' && c.color ? { color: c.color } : {}), ...(typeof c.parentId === 'string' && c.parentId ? { parentId: c.parentId } : {}), ...(c.bucket === 'need' || c.bucket === 'want' ? { bucket: c.bucket } : {}) }))
+    categories = cleanTree(categories)
   }
   else if (r.categories && typeof r.categories === 'object') {
     const old = r.categories as { expense?: unknown[], income?: unknown[] }
@@ -350,6 +360,7 @@ export function parseData(raw: unknown): Data {
     defaultAccountId: ids.has(r.defaultAccountId ?? '') ? r.defaultAccountId! : accounts.find(a => !a.savings)?.id ?? '',
     txs,
     categories,
+    budgets: parseBudgets(r.budgets),
   }
 }
 
@@ -560,7 +571,7 @@ export function applyRecount(d: Data, actual: Record<string, number>, date: stri
 }
 
 /** Заглушка на время загрузки (интерфейс в это время не показывается). */
-const EMPTY: Data = { version: 3, currencies: [], accounts: [], mainCurrency: 'USD', defaultAccountId: '', txs: [], categories: [] }
+const EMPTY: Data = { version: 3, currencies: [], accounts: [], mainCurrency: 'USD', defaultAccountId: '', txs: [], categories: [], budgets: [] }
 
 export type Store = ReturnType<typeof useStore>
 
@@ -686,13 +697,60 @@ export function categoryName(data: Data, id: string): string {
   return data.categories.find(c => c.id === id)?.name ?? 'Без категории'
 }
 
-export function byCategory(data: Data, txs: Tx[], kind: 'income' | 'expense', to: string): { key: string, name: string, value: number }[] {
-  const map = new Map<string, number>()
-  for (const t of txs) {
-    if (t.kind === kind)
-      map.set(t.category, (map.get(t.category) ?? 0) + txIn(data, t, to))
+/** Имя вместе с категорией, в которую она входит: «Софа · Еда». */
+export function categoryPath(data: Data, id: string): string {
+  const parent = data.categories.find(c => c.id === id)?.parentId
+  return parent ? `${categoryName(data, parent)} · ${categoryName(data, id)}` : categoryName(data, id)
+}
+
+export const childrenOf = (data: Data, id: string): Category[] => data.categories.filter(c => c.parentId === id)
+
+/** Категория верхнего уровня, к которой относится операция. */
+export const rootOf = (data: Data, id: string): string => data.categories.find(c => c.id === id)?.parentId ?? id
+
+/**
+ * Вложенность — ровно один уровень: ссылка на пропавшую, чужого вида или вложенную категорию снимается
+ * (такое бывает после слияния правок с двух устройств). Без нарушений возвращает тот же список.
+ */
+export function cleanTree(list: Category[]): Category[] {
+  const byId = new Map(list.map(c => [c.id, c]))
+  const ok = (c: Category) => {
+    const p = byId.get(c.parentId!)
+    return !!p && p.id !== c.id && p.kind === c.kind && !p.parentId
   }
-  return [...map].map(([key, value]) => ({ key, name: categoryName(data, key), value, color: '' })).sort((a, b) => b.value - a.value)
+  if (list.every(c => !c.parentId || ok(c)))
+    return list
+  return list.map((c) => {
+    if (!c.parentId || ok(c))
+      return c
+    const { parentId: _, ...rest } = c
+    return rest
+  })
+}
+
+export interface CategorySum { key: string, name: string, value: number, parts: { key: string, name: string, value: number }[] }
+
+/** Суммы по категориям верхнего уровня; parts — из чего сложились, если есть подкатегории. */
+export function byCategory(data: Data, txs: Tx[], kind: 'income' | 'expense', to: string): CategorySum[] {
+  const roots = new Map<string, Map<string, number>>()
+  for (const t of txs) {
+    if (t.kind !== kind)
+      continue
+    const root = rootOf(data, t.category)
+    const subs = roots.get(root) ?? new Map<string, number>()
+    subs.set(t.category, (subs.get(t.category) ?? 0) + txIn(data, t, to))
+    roots.set(root, subs)
+  }
+  const desc = (a: { value: number }, b: { value: number }) => b.value - a.value
+  return [...roots].map(([key, subs]) => ({
+    key,
+    name: categoryName(data, key),
+    value: [...subs.values()].reduce((s, v) => s + v, 0),
+    // записанное на саму категорию, без подкатегории, — отдельной строкой «Общее»
+    parts: subs.size > 1 || !subs.has(key)
+      ? [...subs].map(([id, value]) => ({ key: id, name: id === key ? 'Общее' : categoryName(data, id), value })).sort(desc)
+      : [],
+  })).sort(desc)
 }
 
 // ---------- Даты ----------

@@ -1,4 +1,5 @@
-import type { Data } from '../store'
+import type { Category, Data } from '../store'
+import { cleanTree } from '../store'
 
 /** Сравнение по содержимому, порядок ключей не важен. */
 export function same(a: unknown, b: unknown): boolean {
@@ -68,9 +69,11 @@ const nameKey = (s: string) => s.trim().toLowerCase()
  */
 function alignIds(local: Data, remote: Data): Data {
   const ids = new Map<string, string>()
-  const cats = new Map(remote.categories.map(c => [`${c.kind}:${nameKey(c.name)}`, c.id]))
+  // «Еда» и «Софа · Еда» — разные категории, поэтому сравниваем вместе с родителем
+  const catKey = (d: Data, c: Category) => `${c.kind}:${nameKey(d.categories.find(p => p.id === c.parentId)?.name ?? '')}/${nameKey(c.name)}`
+  const cats = new Map(remote.categories.map(c => [catKey(remote, c), c.id]))
   for (const c of local.categories) {
-    const id = cats.get(`${c.kind}:${nameKey(c.name)}`)
+    const id = cats.get(catKey(local, c))
     if (id && id !== c.id)
       ids.set(c.id, id)
   }
@@ -85,7 +88,7 @@ function alignIds(local: Data, remote: Data): Data {
   const to = (id: string) => ids.get(id) ?? id
   return {
     ...local,
-    categories: local.categories.filter(c => !ids.has(c.id)),
+    categories: local.categories.filter(c => !ids.has(c.id)).map(c => (c.parentId ? { ...c, parentId: to(c.parentId) } : c)),
     accounts: local.accounts.filter(a => !ids.has(a.id)),
     defaultAccountId: to(local.defaultAccountId),
     txs: local.txs.map(t => ({ ...t, accountId: to(t.accountId), category: to(t.category), ...(t.toAccountId ? { toAccountId: to(t.toAccountId) } : {}) })),
@@ -104,8 +107,9 @@ export function merge(base: Data | null, local: Data, remote: Data): Data {
     version: 3,
     currencies: mergeList(base?.currencies ?? null, local.currencies, remote.currencies, c => c.code),
     accounts: mergeList(base?.accounts ?? null, local.accounts, remote.accounts, a => a.id),
-    categories: mergeList(base?.categories ?? null, local.categories, remote.categories, c => c.id),
+    categories: cleanTree(mergeList(base?.categories ?? null, local.categories, remote.categories, c => c.id)),
     txs: mergeList(base?.txs ?? null, local.txs, remote.txs, t => t.id),
+    budgets: mergeList(base?.budgets ?? null, local.budgets, remote.budgets, p => p.from).sort((a, b) => a.from.localeCompare(b.from)),
     mainCurrency: scalar('mainCurrency'),
     defaultAccountId: scalar('defaultAccountId'),
   }
@@ -115,6 +119,24 @@ export function merge(base: Data | null, local: Data, remote: Data): Data {
   if (merged.defaultAccountId && !merged.accounts.some(a => a.id === merged.defaultAccountId))
     merged.defaultAccountId = merged.accounts.find(a => !a.savings)?.id ?? ''
   return merged
+}
+
+/**
+ * Облако записала прежняя версия приложения: она не знает о планах и подкатегориях и теряет их.
+ * Возвращаем их из общей базы, иначе слияние приняло бы пропажу за удаление.
+ */
+export function restoreLost(remote: Data, base: Data | null): Data {
+  if (!base)
+    return remote
+  const old = new Map(base.categories.map(c => [c.id, c]))
+  return {
+    ...remote,
+    budgets: base.budgets,
+    categories: cleanTree(remote.categories.map((c) => {
+      const { parentId, bucket } = old.get(c.id) ?? {}
+      return { ...c, ...(parentId ? { parentId } : {}), ...(bucket ? { bucket } : {}) }
+    })),
+  }
 }
 
 /** Выдаёт local, если слияние ничего не меняет, — так React не перерисовывает лишнего. */
