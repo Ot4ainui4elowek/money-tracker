@@ -138,6 +138,7 @@ function PlanForm({ store, month }: { store: Store, month: string }) {
 
 function Buckets({ store }: { store: Store }) {
   const { data } = store
+  const [editing, setEditing] = useState(false)
   // подкатегория идёт за своей категорией; отдельно показываем только те, у кого своя группа
   const list = data.categories.filter(c => c.kind === 'expense' && (!c.parentId || c.bucket))
   const groups: Record<Bucket, Category[]> = { need: [], want: [] }
@@ -145,8 +146,8 @@ function Buckets({ store }: { store: Store }) {
   return (
     <Card className={cn(cardPad, 'flex flex-col gap-5')}>
       <div>
-        <SectionTitle>Что куда относится</SectionTitle>
-        <Muted>Нажмите на категорию, чтобы перенести её в другую группу. Перенос меняет отчёты за все месяцы.</Muted>
+        <SectionTitle action={<LinkButton aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? 'Готово' : 'Изменить'}</LinkButton>}>Что куда относится</SectionTitle>
+        {editing && <Muted>Нажмите на категорию, чтобы перенести её в другую группу. Перенос меняет отчёты за все месяцы.</Muted>}
       </div>
       {(['need', 'want'] as const).map(b => (
         <div key={b} className="flex flex-col gap-2">
@@ -155,7 +156,9 @@ function Buckets({ store }: { store: Store }) {
             {groups[b].map(c => (
               <Chip
                 key={c.id}
-                aria-label={`${categoryPath(data, c.id)}: перенести в «${BUCKET_LABEL[b === 'need' ? 'want' : 'need']}»`}
+                disabled={!editing}
+                className={editing ? 'border-dashed border-muted' : undefined}
+                aria-label={!editing ? undefined : `${categoryPath(data, c.id)}: перенести в «${BUCKET_LABEL[b === 'need' ? 'want' : 'need']}»`}
                 onClick={() => store.saveCategory({ ...c, bucket: b === 'need' ? 'want' : 'need' })}
               >
                 <CategoryIcon data={data} id={c.id} size="sm" />

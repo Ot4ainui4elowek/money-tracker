@@ -4,7 +4,7 @@ import type { Category, Data, Store } from '../store'
 import { useEffect, useRef, useState } from 'react'
 import { BUCKET_LABEL, bucketOf } from '../budget'
 import { categoryPath, childrenOf, uid } from '../store'
-import { Card, cardPad, Chip, chipCls, Chips, cn, LinkButton, Muted, SectionTitle } from '../ui'
+import { Button, Card, cardPad, Chip, chipCls, Chips, cn, LinkButton, Muted, SectionTitle } from '../ui'
 import { CategoryIcon } from './CategoryIcon'
 
 const HINT: Record<Bucket, string> = {
@@ -133,18 +133,28 @@ function moveTo(data: Data, c: Category, to: Bucket): Category {
 export function CategoryGroups({ store, counts, onEdit }: { store: Store, counts: Map<string, number>, onEdit: (c: Category) => void }) {
   const { data } = store
   const all = data.categories.filter(c => c.kind === 'expense')
-  const { drag, start, wasDrag } = useDrag((c, to) => {
+  // переносить можно только в режиме правки, чтобы не сдвинуть категорию случайно
+  const [editing, setEditing] = useState(false)
+  const put = (c: Category, to: Bucket) => {
     if (bucketOf(data, c) !== to)
       store.saveCategory(moveTo(data, c, to))
-  })
+  }
+  const { drag, start, wasDrag } = useDrag(put)
   const parents = all.filter(c => !c.parentId && childrenOf(data, c.id).length > 0)
 
+  const other = (c: Category): Bucket => (bucketOf(data, c) === 'need' ? 'want' : 'need')
   const chip = (c: Category, name: string) => (
     <Chip
       key={c.id}
-      className={cn('touch-pan-y select-none touch-callout-none', drag?.cat.id === c.id && 'opacity-40')}
-      onPointerDown={e => start(e, c)}
-      onClick={() => !wasDrag() && onEdit(c)}
+      className={cn(editing && 'touch-pan-y border-dashed border-muted select-none touch-callout-none', drag?.cat.id === c.id && 'opacity-40')}
+      aria-label={editing ? `${categoryPath(data, c.id)}: перенести в «${BUCKET_LABEL[other(c)]}»` : undefined}
+      onPointerDown={editing ? e => start(e, c) : undefined}
+      onClick={() => {
+        if (!editing)
+          onEdit(c)
+        else if (!wasDrag())
+          put(c, other(c))
+      }}
     >
       <CategoryIcon data={data} id={c.id} size="sm" />
       {name}
@@ -154,7 +164,14 @@ export function CategoryGroups({ store, counts, onEdit }: { store: Store, counts
 
   return (
     <>
-      <Muted>Удерживайте категорию и перетащите в другую группу. Нажмите, чтобы поменять название, иконку или подкатегории.</Muted>
+      <div className="flex items-start justify-between gap-4">
+        <Muted>
+          {editing
+            ? 'Удерживайте категорию и перетащите в другую группу или просто нажмите на неё.'
+            : 'Нажмите на категорию, чтобы поменять название, иконку или подкатегории.'}
+        </Muted>
+        <Button variant={editing ? 'primary' : 'secondary'} className="shrink-0" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? 'Готово' : 'Изменить группы'}</Button>
+      </div>
       {(['need', 'want'] as const).map((b) => {
         const list = all.filter(c => bucketOf(data, c) === b && (!c.parentId || c.bucket))
         return (
@@ -168,7 +185,7 @@ export function CategoryGroups({ store, counts, onEdit }: { store: Store, counts
             <Muted className="mb-3">{HINT[b]}</Muted>
             <Chips>
               {list.map(c => chip(c, categoryPath(data, c.id)))}
-              {!list.length && <Muted>Перетащите сюда категорию</Muted>}
+              {!list.length && <Muted>{editing ? 'Перетащите сюда категорию' : 'Пока пусто'}</Muted>}
             </Chips>
           </Card>
         )
@@ -177,7 +194,7 @@ export function CategoryGroups({ store, counts, onEdit }: { store: Store, counts
         <Card className={cn(cardPad, 'flex flex-col gap-4')}>
           <div>
             <SectionTitle>Подкатегории</SectionTitle>
-            <Muted>Относятся туда же, куда и общая категория. Можно перетащить отдельно.</Muted>
+            <Muted>Относятся туда же, куда и общая категория, если не перенести отдельно.</Muted>
           </div>
           {parents.map(c => (
             <div key={c.id} className="flex flex-col gap-2">
@@ -187,7 +204,7 @@ export function CategoryGroups({ store, counts, onEdit }: { store: Store, counts
           ))}
         </Card>
       )}
-      <Muted>Перенос меняет план за все месяцы. Проценты у каждого месяца остаются свои.</Muted>
+      {editing && <Muted>Перенос меняет план за все месяцы. Проценты у каждого месяца остаются свои.</Muted>}
       {drag && (
         <div aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-50" style={{ transform: `translate(${drag.x}px, ${drag.y}px)` }}>
           <span className={cn(chipCls, 'absolute w-max -translate-x-1/2 -translate-y-full scale-105 border-fg')}>
