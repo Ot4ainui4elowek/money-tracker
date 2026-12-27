@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, CSSProperties } from 'react'
 import type { TxPreset } from './components/TxSheet'
 import type { Route } from './hooks'
 import type { PageProps } from './pages/shared'
@@ -30,6 +30,8 @@ const NAV: { id: Route, label: string, icon: ComponentType }[] = [
 ]
 
 const TITLES: Record<Route, string> = { home: 'Обзор', history: 'История', analytics: 'Аналитика', accounts: 'Счета', settings: 'Настройки' }
+
+const OFFLINE = 'Без сети — всё работает'
 
 type SheetState = { tx: Tx } | TxPreset | null
 
@@ -104,21 +106,35 @@ export function App() {
         </button>
       </nav>
 
-      <div className="pt-safe mx-auto flex w-full max-w-4xl flex-col px-4 md:px-6">
-        <header className="flex min-h-16 items-center justify-between gap-3 py-3">
-          <div className="flex min-w-0 flex-col items-start">
-            {back && (
-              <a href={back.href} className="-ml-2 flex h-8 items-center gap-0.5 pr-2 text-sm text-muted transition-colors hover:text-fg">
-                <IconChevronLeft />
-                {back.label}
-              </a>
+      {/* --bar: высота закреплённой шапки, под неё встаёт прилипающий переключатель месяца (top-safe) */}
+      <div className={cn('mx-auto flex w-full max-w-4xl flex-col px-4 md:px-6', !back && 'pt-safe')} style={{ '--bar': back ? '4rem' : '0rem' } as CSSProperties}>
+        {back
+          ? (
+              <>
+                <header className="pt-safe sticky top-0 z-30 -mx-4 border-b border-line bg-bg px-4 md:-mx-6 md:px-6">
+                  <div className="flex h-16 items-center gap-3">
+                    {/* боковые части равной ширины держат заголовок по центру; длинный сдвигается и обрезается */}
+                    <div className="flex flex-1">
+                      <a href={back.href} aria-label={`Назад: ${back.label}`} className="inline-flex h-11 shrink-0 items-center gap-1 rounded-full border border-muted/50 bg-surface-2 pr-4 pl-2.5 font-medium whitespace-nowrap transition active:scale-95">
+                        <IconChevronLeft />
+                        {back.label}
+                      </a>
+                    </div>
+                    <h1 className="min-w-0 truncate text-lg font-semibold">{subTitle || TITLES[route]}</h1>
+                    <div className="flex-1" />
+                  </div>
+                </header>
+                {!online && <p role="status" className="pt-3 text-center text-xs text-muted">{OFFLINE}</p>}
+              </>
+            )
+          : (
+              <header className="flex min-h-16 items-center justify-between gap-3 py-3">
+                <h1 className="min-w-0 text-2xl font-semibold tracking-tight">{TITLES[route]}</h1>
+                {!online && <span role="status" className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted">{OFFLINE}</span>}
+              </header>
             )}
-            <h1 className="text-2xl font-semibold tracking-tight">{subTitle || TITLES[route]}</h1>
-          </div>
-          {!online && <span role="status" className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted">Без сети — всё работает</span>}
-        </header>
 
-        <main key={`${route}/${sub}/${tail}`} className="flex animate-enter flex-col gap-6 pb-32 lg:pb-12">
+        <main key={`${route}/${sub}/${tail}`} className={cn('flex animate-enter flex-col gap-6 pb-32 lg:pb-12', back && 'pt-4')}>
           {store.loading
             ? <div className="h-40 animate-pulse rounded-lg bg-surface-2" aria-label="Загрузка" />
             : (

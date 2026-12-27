@@ -103,7 +103,8 @@
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
 @utility pb-safe-gap { padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px)); }
 @utility pt-safe { padding-top: env(safe-area-inset-top, 0px); }
-@utility top-safe { top: env(safe-area-inset-top, 0px); }
+/* под вырезом и под закреплённой шапкой внутренней страницы (--bar) */
+@utility top-safe { top: calc(env(safe-area-inset-top, 0px) + var(--bar, 0rem)); }
 @utility h-safe-top { height: env(safe-area-inset-top, 0px); }
 @utility max-h-sheet { max-height: 92dvh; }
 /* бегунок сегмента: ширина одного варианта, сдвиг на номер выбранного (с учётом зазора 4px) */
