@@ -86,10 +86,11 @@ export const Donut = memo(({ items, fmt, total, icon }: { items: Part[], fmt: (n
           {labels.map(({ p, right, x1, y1, x2, y2, y }) => {
             const xEnd = right ? CX + R + 28 : CX - R - 28
             return (
+              // сдвиг через dy: Safari не применяет dominant-baseline к вложенным tspan
               <g key={p.key} className="animate-fade">
                 <polyline points={`${x1},${y1} ${x2},${y2} ${xEnd},${y}`} fill="none" strokeWidth="1" style={{ stroke: p.color }} />
                 <circle cx={x1} cy={y1} r="2" style={{ fill: p.color }} />
-                <text x={right ? xEnd + 4 : xEnd - 4} y={y} dominantBaseline="middle" textAnchor={right ? 'start' : 'end'} className="fill-fg text-sm">
+                <text x={right ? xEnd + 4 : xEnd - 4} y={y} dy="0.35em" textAnchor={right ? 'start' : 'end'} className="fill-fg text-sm">
                   {right
                     ? (
                         <>

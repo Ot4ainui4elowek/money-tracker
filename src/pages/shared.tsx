@@ -17,6 +17,8 @@ export interface PageProps {
   newTx: (preset: TxPreset) => void
   /** Вложенная страница раздела (#/settings/<sub>) */
   sub: string
+  /** Третий сегмент адреса (#/analytics/<id>/own) */
+  tail: string
 }
 
 /**

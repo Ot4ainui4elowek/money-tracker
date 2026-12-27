@@ -8,13 +8,14 @@ import { IconChevronLeft, IconHome, IconJar, IconList, IconPlus, IconSettings } 
 import { useOnline, useRoute } from './hooks'
 import HomePage from './pages/Home'
 import { isSettingsPage, SETTINGS_PAGES } from './pages/settingsPages'
-import { monthKey, todayISO, useStore } from './store'
+import { categoryName, monthKey, rootOf, todayISO, useStore } from './store'
 import { attach, notifyChange } from './sync/engine'
 import { cn } from './ui'
 
 // Обзор — в основном куске, остальные экраны и форма грузятся по требованию
 const pages: Record<Route, ComponentType<PageProps>> = {
   home: HomePage,
+  analytics: lazy(() => import('./pages/Analytics')),
   history: lazy(() => import('./pages/History')),
   accounts: lazy(() => import('./pages/Accounts')),
   settings: lazy(() => import('./pages/Settings')),
@@ -28,7 +29,7 @@ const NAV: { id: Route, label: string, icon: ComponentType }[] = [
   { id: 'settings', label: 'Настройки', icon: IconSettings },
 ]
 
-const TITLES: Record<Route, string> = { home: 'Обзор', history: 'История', accounts: 'Счета', settings: 'Настройки' }
+const TITLES: Record<Route, string> = { home: 'Обзор', history: 'История', analytics: 'Аналитика', accounts: 'Счета', settings: 'Настройки' }
 
 type SheetState = { tx: Tx } | TxPreset | null
 
@@ -42,7 +43,7 @@ function Fab({ onClick, className }: { onClick: () => void, className?: string }
 
 export function App() {
   const store = useStore()
-  const [route, go, sub] = useRoute()
+  const [route, go, sub, tail] = useRoute()
   const [month, setMonth] = useState(() => monthKey(todayISO()))
   const [sheet, setSheet] = useState<SheetState>(null)
   const online = useOnline()
@@ -66,15 +67,20 @@ export function App() {
 
   const openTx = useCallback((tx: Tx) => setSheet({ tx }), [])
   const newTx = useCallback((opts: TxPreset) => setSheet(opts), [])
-  const props: PageProps = useMemo(() => ({ store, month, setMonth, view, setView, openTx, newTx, sub }), [store, month, view, openTx, newTx, sub])
+  const props: PageProps = useMemo(() => ({ store, month, setMonth, view, setView, openTx, newTx, sub, tail }), [store, month, view, openTx, newTx, sub, tail])
 
   const Page = pages[route]
-  const subTitle = route === 'settings' && isSettingsPage(sub) ? SETTINGS_PAGES[sub] : ''
+  // Вложенные страницы: своё название и ссылка на уровень выше
+  const cat = route === 'analytics' ? store.data.categories.find(c => c.id === sub) : undefined
+  const subTitle = route === 'settings' && isSettingsPage(sub) ? SETTINGS_PAGES[sub] : cat ? categoryName(store.data, rootOf(store.data, cat.id)) : ''
+  const back = cat
+    ? { href: cat.kind === 'income' ? '#/analytics/income' : '#/analytics', label: TITLES.analytics }
+    : route === 'analytics' ? { href: '#/', label: TITLES.home } : subTitle ? { href: '#/settings', label: TITLES.settings } : null
   const link = (n: typeof NAV[number], cls: string) => (
     <a
       key={n.id}
       href={n.id === 'home' ? '#/' : `#/${n.id}`}
-      aria-current={route === n.id ? 'page' : undefined}
+      aria-current={route === n.id || (route === 'analytics' && n.id === 'home') ? 'page' : undefined}
       className={cls}
       onClick={(e) => {
         e.preventDefault()
@@ -101,10 +107,10 @@ export function App() {
       <div className="pt-safe mx-auto flex w-full max-w-4xl flex-col px-4 md:px-6">
         <header className="flex min-h-16 items-center justify-between gap-3 py-3">
           <div className="flex min-w-0 flex-col items-start">
-            {subTitle && (
-              <a href="#/settings" className="-ml-2 flex h-8 items-center gap-0.5 pr-2 text-sm text-muted transition-colors hover:text-fg">
+            {back && (
+              <a href={back.href} className="-ml-2 flex h-8 items-center gap-0.5 pr-2 text-sm text-muted transition-colors hover:text-fg">
                 <IconChevronLeft />
-                Настройки
+                {back.label}
               </a>
             )}
             <h1 className="text-2xl font-semibold tracking-tight">{subTitle || TITLES[route]}</h1>
@@ -112,7 +118,7 @@ export function App() {
           {!online && <span role="status" className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted">Без сети — всё работает</span>}
         </header>
 
-        <main key={`${route}/${sub}`} className="flex animate-enter flex-col gap-6 pb-32 lg:pb-12">
+        <main key={`${route}/${sub}/${tail}`} className="flex animate-enter flex-col gap-6 pb-32 lg:pb-12">
           {store.loading
             ? <div className="h-40 animate-pulse rounded-lg bg-surface-2" aria-label="Загрузка" />
             : (

@@ -1,19 +1,29 @@
 import { useEffect, useState } from 'react'
 
-export type Route = 'home' | 'history' | 'accounts' | 'settings'
-const ROUTES: Route[] = ['home', 'history', 'accounts', 'settings']
+export type Route = 'home' | 'history' | 'analytics' | 'accounts' | 'settings'
+const ROUTES: Route[] = ['home', 'history', 'analytics', 'accounts', 'settings']
 
-function readHash(): [Route, string] {
-  const [head = '', sub = ''] = location.hash.replace(/^#\/?/, '').split('/')
-  return ROUTES.includes(head as Route) ? [head as Route, sub] : ['home', '']
+// испорченный адрес не должен ронять приложение
+function decode(s: string): string {
+  try {
+    return decodeURIComponent(s)
+  }
+  catch {
+    return s
+  }
+}
+
+function readHash(): [Route, string, string] {
+  const [head = '', sub = '', tail = ''] = location.hash.replace(/^#\/?/, '').split('/').map(decode)
+  return ROUTES.includes(head as Route) ? [head as Route, sub, tail] : ['home', '', '']
 }
 
 /**
  * Маршрутизация по #hash — работает на GitHub Pages без настройки сервера.
  * Вложенная страница — второй сегмент: #/settings/currencies.
  */
-export function useRoute(): [Route, (r: Route) => void, string] {
-  const [[route, sub], setRoute] = useState(readHash)
+export function useRoute(): [Route, (r: Route) => void, string, string] {
+  const [[route, sub, tail], setRoute] = useState(readHash)
   useEffect(() => {
     const on = () => {
       setRoute(readHash())
@@ -26,7 +36,7 @@ export function useRoute(): [Route, (r: Route) => void, string] {
     location.hash = r === 'home' ? '/' : `/${r}`
     window.scrollTo({ top: 0 })
   }
-  return [route, go, sub]
+  return [route, go, sub, tail]
 }
 
 interface BeforeInstallPromptEvent extends Event {

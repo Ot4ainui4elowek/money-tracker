@@ -163,7 +163,7 @@ export default function HomePage({ store, month, setMonth, view, setView, newTx 
       </section>
 
       <Card key={`donut-${month}`} className={cn(cardPad, 'animate-enter')}>
-        <SectionTitle>Куда ушли деньги</SectionTitle>
+        <SectionTitle action={<a href="#/analytics" className="flex h-8 items-center px-1 text-sm font-medium underline decoration-line underline-offset-4">Подробнее</a>}>Куда ушли деньги</SectionTitle>
         {s.cats.length ? <Donut items={s.cats} total={s.expense} fmt={fmt} icon={id => <CategoryIcon data={data} id={id} size="sm" />} /> : <Empty>В этом месяце расходов нет</Empty>}
       </Card>
 
