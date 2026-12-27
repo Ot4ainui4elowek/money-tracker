@@ -72,7 +72,7 @@ export function BudgetCard({ data, txs, month, view }: { data: Data, txs: Tx[], 
                   return (
                     <Line
                       key={b}
-                      title={BUCKET_LABEL[b]}
+                      title={<a href={`#/analytics/${b}`} className="underline decoration-line underline-offset-4">{BUCKET_LABEL[b]}</a>}
                       value={`${fmt(r.spent[b])} из ${fmt(r.limit[b])}`}
                       bar={<Progress label={BUCKET_LABEL[b]} value={r.spent[b]} max={r.limit[b]} tone={left < 0 ? 'expense' : 'fg'} />}
                       note={`${pct(r.spent[b])} дохода при плане ${r.plan[b]}% · ${left < 0 ? `перерасход ${fmt(-left)}` : `осталось ${fmt(left)}`}`}

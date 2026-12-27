@@ -1,7 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react'
+import type { Bucket } from '../budget'
 import type { Tx } from '../store'
 import type { PageProps } from './shared'
 import { useMemo, useState } from 'react'
+import { BUCKET_LABEL, bucketOf } from '../budget'
 import { CategoryIcon } from '../components/CategoryIcon'
 import { IconChevronRight } from '../components/Icons'
 import { MonthBars, monthsAround } from '../components/MonthBars'
@@ -48,12 +50,17 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
   )
 }
 
-/** Все категории месяца: сумма, доля, сравнение; раскрываются до подкатегорий. */
-function Overview({ store, month, setMonth, view, setView, side }: PageProps & { side: Side }) {
+const BUCKET_COLOR: Record<Bucket, string> = { need: 'var(--color-cat-blue)', want: 'var(--color-cat-orange)' }
+
+/** Все категории месяца: сумма, доля, сравнение; раскрываются до подкатегорий. bucket — только обязательное или только желания. */
+function Overview({ store, month, setMonth, view, setView, side, bucket }: PageProps & { side: Side, bucket: Bucket | null }) {
   const { data } = store
   const fmt = (n: number, signed = false) => money(data, n, view, signed)
   const s = useMemo(() => {
-    const all = data.txs.filter(t => inStats(t) && t.kind === side)
+    const kindTxs = data.txs.filter(t => inStats(t) && t.kind === side)
+    const buckets = new Map(data.categories.map(c => [c.id, bucketOf(data, c)]))
+    const inBucket = (txs: Tx[], b: Bucket) => txs.filter(t => (buckets.get(t.category) ?? 'need') === b)
+    const all = bucket ? inBucket(kindTxs, bucket) : kindTxs
     const txs = all.filter(t => monthKey(t.date) === month)
     const before = previous(all, month)
     const counts = new Map<string, number>()
@@ -62,6 +69,12 @@ function Overview({ store, month, setMonth, view, setView, side }: PageProps & {
       counts.set(root, (counts.get(root) ?? 0) + 1)
     }
     return {
+      // обязательное против желаний — всегда от всех расходов месяца
+      split: (['need', 'want'] as const).map(b => ({
+        b,
+        value: sumKind(data, inBucket(kindTxs.filter(t => monthKey(t.date) === month), b), side, view),
+        before: sumKind(data, inBucket(previous(kindTxs, month), b), side, view),
+      })),
       total: sumKind(data, txs, side, view),
       before: sumKind(data, before, side, view),
       cats: byCategory(data, txs, side, view),
@@ -70,7 +83,8 @@ function Overview({ store, month, setMonth, view, setView, side }: PageProps & {
       count: txs.length,
       months: monthsAround(month).map(m => ({ month: m, value: sumKind(data, all.filter(t => monthKey(t.date) === m), side, view) })),
     }
-  }, [data, month, view, side])
+  }, [data, month, view, side, bucket])
+  const splitTotal = s.split[0].value + s.split[1].value
   const pct = (n: number) => `${Math.round((n / s.total) * 100)}%`
   const versus = month === monthKey(todayISO()) ? 'К прошлому месяцу на это число' : 'К прошлому месяцу'
 
@@ -78,18 +92,43 @@ function Overview({ store, month, setMonth, view, setView, side }: PageProps & {
     <>
       <MonthSwitch month={month} setMonth={setMonth} />
       <Segmented<Side> label="Что показать" value={side} onChange={v => (location.hash = v === 'income' ? '/analytics/income' : '/analytics')} options={[{ value: 'expense', label: 'Расходы', tone: 'expense' }, { value: 'income', label: 'Доходы', tone: 'income' }]} />
+      {side === 'expense' && (
+        <Card className={cardPad}>
+          <SectionTitle action={<a href="#/settings/expense" className="flex h-8 items-center px-1 text-sm font-medium underline decoration-line underline-offset-4">Группы</a>}>Обязательное и желания</SectionTitle>
+          <div className="mb-2 flex h-3 gap-0.5 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+            {splitTotal > 0 && s.split.filter(x => x.value > 0).map(x => <span key={x.b} className={cn('block h-full bg-(--c) transition-all duration-500', bucket && bucket !== x.b && 'opacity-30')} style={{ '--c': BUCKET_COLOR[x.b], 'width': `${(x.value / splitTotal) * 100}%` } as CSSProperties} />)}
+          </div>
+          <div className="-mx-2 flex flex-col">
+            {s.split.map(x => (
+              // повторное нажатие снимает выбор
+              <a key={x.b} href={bucket === x.b ? '#/analytics' : `#/analytics/${x.b}`} aria-current={bucket === x.b ? 'true' : undefined} className={cn('flex min-h-14 items-center gap-3 rounded-md px-2 py-2 transition-colors active:bg-surface-2', bucket === x.b && 'bg-surface-2')}>
+                <span className="size-2.5 shrink-0 rounded-full bg-(--c)" style={{ '--c': BUCKET_COLOR[x.b] } as CSSProperties} aria-hidden="true" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-medium">{BUCKET_LABEL[x.b]}</span>
+                  <span className="text-xs text-muted">
+                    {`${versus}: `}
+                    <Change now={x.value} before={x.before} side={side} fmt={fmt} />
+                  </span>
+                </span>
+                <span className="font-semibold whitespace-nowrap tabular-nums">{fmt(x.value)}</span>
+                <span className="w-9 text-right text-xs text-muted tabular-nums">{splitTotal > 0 ? `${Math.round((x.value / splitTotal) * 100)}%` : '–'}</span>
+              </a>
+            ))}
+          </div>
+        </Card>
+      )}
       <Card className={cn(cardPad, 'flex flex-col gap-4')}>
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-muted">Всего за месяц</p>
+          <p className="text-sm text-muted">{bucket ? `${BUCKET_LABEL[bucket]} за месяц` : 'Всего за месяц'}</p>
           <ViewSwitch data={data} view={view} setView={setView} />
         </div>
         <p className="text-3xl font-semibold tracking-tight tabular-nums" aria-live="polite">{fmt(s.total)}</p>
-        <MonthBars items={s.months} month={month} setMonth={setMonth} fmt={fmt} />
+        <MonthBars items={s.months} month={month} setMonth={setMonth} fmt={fmt} color={bucket ? BUCKET_COLOR[bucket] : undefined} />
         <Facts rows={[[versus, <Change key="c" now={s.total} before={s.before} side={side} fmt={fmt} />], ['Операций', s.count]]} />
       </Card>
 
       <Card className={cardPad}>
-        <SectionTitle>Все категории</SectionTitle>
+        <SectionTitle action={bucket && <a href="#/analytics" className="flex h-8 items-center px-1 text-sm font-medium underline decoration-line underline-offset-4">Показать все</a>}>{bucket ? BUCKET_LABEL[bucket] : 'Все категории'}</SectionTitle>
         {!s.cats.length && <Empty>В этом месяце операций нет</Empty>}
         <ul className="flex flex-col">
           {s.cats.map(c => (
@@ -195,12 +234,12 @@ function CategoryView({ store, month, setMonth, view, setView, openTx, root, sta
   )
 }
 
-/** #/analytics — расходы, #/analytics/income — доходы, #/analytics/<id> — категория или подкатегория, …/own — только «Общее». */
+/** #/analytics — расходы, …/need и …/want — обязательное и желания, …/income — доходы, #/analytics/<id> — категория или подкатегория, …/own — только «Общее». */
 export default function AnalyticsPage(props: PageProps) {
   const { sub, tail, store: { data } } = props
   if (data.categories.some(c => c.id === sub)) {
     const root = rootOf(data, sub)
     return <CategoryView {...props} root={root} start={root !== sub || tail === 'own' ? sub : ''} />
   }
-  return <Overview {...props} side={sub === 'income' ? 'income' : 'expense'} />
+  return <Overview {...props} side={sub === 'income' ? 'income' : 'expense'} bucket={sub === 'need' || sub === 'want' ? sub : null} />
 }
